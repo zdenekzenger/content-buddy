@@ -1275,12 +1275,12 @@ function refreshApply() {
   save.append(el("kbd", "", "Enter"));
   save.disabled = readOnly;
   save.addEventListener("click", saveAndReturn);
-  const row1 = el("div", "bar-row");
-  row1.append(grow, save, ap, main); // primary action first, as in the wireframe
-  const row2 = el("div", "bar-row");
+  const row1 = el("div", "bar-row btns");
+  row1.append(save, ap, main); // the three buttons stay on one row; the explanation goes below, never between them
+  const row2 = el("div", "bar-note");
   const esc = el("div", "kbd-hint");
   esc.append("Esc: return to list; keep draft");
-  row2.append(el("span", "grow"), esc);
+  row2.append(grow, esc);
   bar.append(row1, row2);
   if (prevResult) box.append(prevResult);
 }

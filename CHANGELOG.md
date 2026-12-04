@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.4 — Item action bar
+
+- Save proposal & return, Approve and Apply to design stay on one row; "Saving a proposal does not change the Figma design." and the Esc hint sit below them instead of squeezing the buttons.
+- Verified: build and tests; layout not yet checked in a browser or Figma.
+
 ## 0.20.3 — Suggestion colour corrected
 
 - Suggestions are purple to orange, not pink to orange (0.20.2).

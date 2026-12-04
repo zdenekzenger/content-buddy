@@ -127,6 +127,12 @@ textarea.field { resize: vertical; min-height: 64px; font: inherit; }
 .bar-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bar-row .grow { flex: 1; min-width: 120px; }
 .ed-bar .btn { padding: 8px 14px; }
+.bar-row.btns { flex-wrap: nowrap; }
+.bar-row.btns { gap: 6px; }
+.bar-row.btns .btn { white-space: nowrap; padding: 8px 8px; font-size: 13px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-row.btns .btn kbd { display: none; } /* the Enter shortcut is in the tooltip and the hint under the field */
+.bar-note { margin-top: 6px; }
+.bar-note .hint { display: block; }
 .ed-bar .btn kbd { margin-left: 8px; background: transparent; color: inherit; border-color: currentColor; opacity: .8; }
 .ed-empty { margin: auto; padding: 24px; text-align: center; color: var(--muted); }
 .ed-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
