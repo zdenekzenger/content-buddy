@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 — Settings redesign
+
+- Settings has a side navigation: General, Guidelines & AI, Backups, Advanced. Options are grouped in cards, checkboxes became On/Off switches, and a footer shows "Unsaved changes" with Cancel and Save settings.
+- Guidelines & AI: Suggestion source, a Local guidelines card (Loaded badge, Upload, Remove, collapsed coverage & validation report) and an AI review service card with a Demo / Connected service switch. The URL and the test-service behavior are under "Connection & test settings"; "Data sent to the service" is collapsed. Choosing Connected without a URL is refused with a message.
+- Advanced shows the plugin version and window size. No stored settings changed meaning: Demo = empty service URL.
+- Verified: build, tests and the browser harness at 1040×720; not in Figma.
+
 ## 0.20.4 — Item action bar
 
 - Save proposal & return, Approve and Apply to design stay on one row; "Saving a proposal does not change the Figma design." and the Esc hint sit below them instead of squeezing the buttons.

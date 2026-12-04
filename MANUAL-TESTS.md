@@ -150,3 +150,5 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 142. In that mode with no rules uploaded, Check sends everything to the AI service.
 143. The filter menu lists All, Rule and AI suggestions with counts; each narrows the list correctly.
 144. In "Local rules first, then AI", an AI suggestion containing wording a rule covers shows the conflict note with the rule result, one step lower confidence, and the text unchanged.
+145. Settings: the four sections switch from the side navigation; changing any option shows "Unsaved changes", Cancel reverts the form, Save settings stores it and the marker clears.
+146. Settings → Guidelines & AI: Demo / Connected service switch; Connected with an empty URL is refused; after saving a URL, reopening Settings shows Connected.

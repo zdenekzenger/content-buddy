@@ -1325,8 +1325,8 @@ function renderConflict(d: DiscoveredText) {
 
 /* ───────────── Settings ───────────── */
 
-function openSettings() {
-  flushSave();
+/** Puts the saved settings into the form; also what Cancel does. */
+function fillSettingsForm() {
   $<HTMLInputElement>("reviewer").value = settings.reviewerName;
   $<HTMLInputElement>("include-instances").checked = settings.includeInstanceText;
   $<HTMLInputElement>("auto-scan").checked = settings.autoScan;
@@ -1341,8 +1341,15 @@ function openSettings() {
   $<HTMLSelectElement>("guidance-source").value = settings.guidanceSource;
   showSource(settings.guidanceSource);
   rules.render();
-  $("ai-mock-row").hidden = settings.aiEndpoint !== "";
+  setAiMode(settings.aiEndpoint !== "" ? "connected" : "demo");
+  updateSwitches();
+  updateDirty();
   $("settings-msg").textContent = "";
+}
+
+function openSettings() {
+  flushSave();
+  fillSettingsForm();
   show("settings");
 }
 
@@ -1589,7 +1596,7 @@ function onMessage(m: SandboxToUi) {
       { const sourceChanged = gotSettings && settings.guidanceSource !== m.settings.guidanceSource; settings = m.settings; if (sourceChanged) { renderOverview(); ai.renderBar(); onAiChanged([]); } } // wording follows the source
       gotSettings = true;
       $<HTMLInputElement>("skip-reviewed").checked = settings.skipApproved;
-      if (view === "settings") $("settings-msg").textContent = "Settings saved.";
+      if (view === "settings") { $("settings-msg").textContent = "Settings saved."; updateDirty(); }
       maybeAutoScan();
       break;
     case "UI_STATE":
@@ -1905,27 +1912,54 @@ document.querySelectorAll<HTMLElement>(".topnav-tab").forEach((b) => b.addEventL
   }
 }));
 $("apply-approved").addEventListener("click", openBatch);
-$("save-settings").addEventListener("click", () =>
-  send({
-    type: "SAVE_SETTINGS",
-    settings: {
-      ...settings,
-      reviewerName: $<HTMLInputElement>("reviewer").value,
-      includeInstanceText: $<HTMLInputElement>("include-instances").checked,
-      autoScan: $<HTMLInputElement>("auto-scan").checked,
-      followSelection: $<HTMLInputElement>("follow-selection").checked,
-      canvasSelect: $<HTMLInputElement>("canvas-select").checked,
-      showMarkers: $<HTMLInputElement>("show-markers").checked,
-      backupAfterImport: $<HTMLInputElement>("backup-after-import").checked,
-      backupOnClose: $<HTMLInputElement>("backup-on-close").checked,
-      aiEndpoint: sanitizeEndpoint($<HTMLInputElement>("ai-endpoint").value),
-      aiMockMode: sanitizeMockMode($<HTMLSelectElement>("ai-mock-mode").value),
-      aiShowLow: $<HTMLInputElement>("ai-show-low").checked,
-      guidanceSource: sanitizeSource($<HTMLSelectElement>("guidance-source").value),
-    },
-  }));
+/** The settings as the form currently shows them. */
+function formSettings(): Settings {
+  return {
+    ...settings,
+    reviewerName: $<HTMLInputElement>("reviewer").value,
+    includeInstanceText: $<HTMLInputElement>("include-instances").checked,
+    autoScan: $<HTMLInputElement>("auto-scan").checked,
+    followSelection: $<HTMLInputElement>("follow-selection").checked,
+    canvasSelect: $<HTMLInputElement>("canvas-select").checked,
+    showMarkers: $<HTMLInputElement>("show-markers").checked,
+    backupAfterImport: $<HTMLInputElement>("backup-after-import").checked,
+    backupOnClose: $<HTMLInputElement>("backup-on-close").checked,
+    aiEndpoint: aiMode === "connected" ? sanitizeEndpoint($<HTMLInputElement>("ai-endpoint").value) : "",
+    aiMockMode: sanitizeMockMode($<HTMLSelectElement>("ai-mock-mode").value),
+    aiShowLow: $<HTMLInputElement>("ai-show-low").checked,
+    guidanceSource: sanitizeSource($<HTMLSelectElement>("guidance-source").value),
+  };
+}
+let aiMode: "demo" | "connected" = "demo";
+function setAiMode(m: "demo" | "connected") {
+  aiMode = m;
+  document.querySelectorAll<HTMLElement>(".seg-btn").forEach((b) => { const on = b.dataset.mode === m; b.classList.toggle("on", on); b.setAttribute("aria-checked", String(on)); });
+  $("ai-url-row").hidden = m !== "connected";
+  $("ai-mock-row").hidden = m !== "demo";
+  $("ai-mode-pill").textContent = m === "demo" ? "Demo mode" : "Connected";
+  $("ai-mode-hint").textContent = m === "demo" ? "Using simulated responses. No live AI connection." : "Suggestions come from the service URL below. Open Connection & test settings to set it.";
+  if (m === "connected") ($("ai-conn") as HTMLDetailsElement).open = true;
+}
+function updateSwitches() { document.querySelectorAll<HTMLInputElement>("input.switch").forEach((i) => { const t = i.nextElementSibling; if (t) t.textContent = i.checked ? "On" : "Off"; }); }
+function updateDirty() {
+  const f = formSettings();
+  $("set-dirty").hidden = JSON.stringify(f) === JSON.stringify(settings); // formSettings() spreads settings first, so key order matches
+}
+$("save-settings").addEventListener("click", () => {
+  if (aiMode === "connected" && sanitizeEndpoint($<HTMLInputElement>("ai-endpoint").value) === "") { $("settings-msg").textContent = "Enter an https service URL, or choose Demo."; return; }
+  send({ type: "SAVE_SETTINGS", settings: formSettings() });
+});
+$("cancel-settings").addEventListener("click", () => { fillSettingsForm(); $("settings-msg").textContent = ""; });
+$("view-settings").addEventListener("input", () => { updateSwitches(); updateDirty(); });
+$("view-settings").addEventListener("change", () => { updateSwitches(); updateDirty(); });
+document.querySelectorAll<HTMLButtonElement>(".seg-btn").forEach((b) => b.addEventListener("click", () => { setAiMode(b.dataset.mode === "connected" ? "connected" : "demo"); updateDirty(); }));
+document.querySelectorAll<HTMLButtonElement>(".set-nav-btn").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll<HTMLElement>(".set-nav-btn").forEach((x) => { const on = x === b; x.classList.toggle("on", on); if (on) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current"); });
+  document.querySelectorAll<HTMLElement>(".set-sec").forEach((sec) => { sec.hidden = sec.dataset.sec !== b.dataset.sec; });
+  $("settings-msg").textContent = "";
+}));
+$("about-indicators").addEventListener("click", () => show("help"));
 $<HTMLSelectElement>("ai-mock-mode").replaceChildren(...MOCK_MODES.map((m) => { const o = el("option", "", MOCK_MODE_LABEL[m]); o.value = m; return o; }));
-$<HTMLInputElement>("ai-endpoint").addEventListener("input", (e) => { $("ai-mock-row").hidden = (e.target as HTMLInputElement).value.trim() !== ""; });
 $("ai-clear").addEventListener("click", () => { ai.cancel(); ai.clear(); toast("Stored suggestions cleared. Review statuses are unchanged."); });
 function showSource(v: string) { $("rules-panel").hidden = v === "service"; $("ai-service-panel").hidden = v === "rules"; $("source-both-note").hidden = v !== "both"; }
 $<HTMLSelectElement>("guidance-source").addEventListener("change", (e) => showSource((e.target as HTMLSelectElement).value));
@@ -1938,6 +1972,8 @@ function showVersion() {
   $("version").textContent = `${version ? `v${version} · ` : ""}${window.innerWidth}×${window.innerHeight}`;
   $("nav-version").textContent = version ? `v${version}` : "";
   $("about-version").textContent = version ? `v${version}` : "";
+  $("adv-version").textContent = version ? `v${version}` : "";
+  $("adv-size").textContent = `${window.innerWidth}×${window.innerHeight}`;
 }
 new ResizeObserver(showVersion).observe(document.documentElement);
 

@@ -1,5 +1,5 @@
 // Tunables live here, not as scattered literals.
-export const VERSION = "0.20.4";
+export const VERSION = "0.21.0";
 
 /** Namespace for shared plugin data (document ledger + node stamps). */
 export const NS = "contentbuddy";

@@ -206,101 +206,137 @@
     </section>
 
     <!-- 04 Settings -->
-    <section id="view-settings" class="view" hidden>
-      <div class="pad">
-        <h2 class="h2">Settings</h2>
-        <label class="label" for="reviewer">Reviewer name</label>
-        <input type="text" class="field" id="reviewer" maxlength="80">
-        <div class="hint">Used to track who reviewed content.</div>
-        <label class="check" style="margin-top:14px">
-          <input type="checkbox" id="include-instances">
-          <span>Include instance text
-            <span class="hint" style="display:block">Include text from component instances when scanning (e.g. design-system labels). Used on the next scan.</span>
-          </span>
-        </label>
-        <label class="check" style="margin-top:12px">
-          <input type="checkbox" id="auto-scan">
-          <span>Scan the selection when the plugin opens
-            <span class="hint" style="display:block">Only the selection, never the whole page.</span>
-          </span>
-        </label>
-        <label class="check" style="margin-top:12px">
-          <input type="checkbox" id="follow-selection">
-          <span>Select the layer on the canvas while navigating
-            <span class="hint" style="display:block">Selects the matching layer in Figma and, only if it is off-screen or under the plugin window, pans the canvas to show it. Your zoom never changes. “Locate layer” zooms to it.</span>
-          </span>
-        </label>
-        <label class="check" style="margin-top:12px">
-          <input type="checkbox" id="canvas-select">
-          <span>Open what I select on the canvas
-            <span class="hint" style="display:block">Select anything in your design. The text layers inside it are matched against the list, the screen filter switches to that screen and the first match opens for editing. Layers not listed yet are added.</span>
-          </span>
-        </label>
-        <h3 class="h3" style="margin-top:20px">Canvas</h3>
-        <label class="check">
-          <input type="checkbox" id="show-markers">
-          <span>Show canvas indicators
-            <span class="hint" style="display:block">Show a colored dot beside each reviewed layer on the canvas while the plugin is open. They are removed when you close it and come back next time. The colors are explained on the Help page. Turning this off keeps all review records.</span>
-          </span>
-        </label>
-        <h3 class="h3" style="margin-top:20px">Guidance source</h3>
-        <div class="hint">Where suggestions come from. Suggestions are always drafts: you decide what becomes a proposal, and nothing changes in the design.</div>
-        <label class="label" for="guidance-source" style="margin-top:10px">Source</label>
-        <select id="guidance-source" class="field">
-          <option value="service">Content review service (AI)</option>
-          <option value="rules">Local guideline rules (uploaded Markdown)</option>
-          <option value="both">Local rules first, then AI</option>
-        </select>
-        <div class="hint" id="source-both-note" style="margin-top:8px" hidden>Your guideline rules check every item on this device first. Only items no rule covers are sent to the AI service below. If no rules are uploaded, everything goes to the AI service.</div>
-        <div id="rules-panel" hidden>
-          <div class="hint" style="margin-top:8px">Rules come from your guideline Markdown files. They are read and checked in this window; nothing is sent anywhere. Uploading applies at once, not on Save settings, and the rules are stored in this Figma file so everyone who opens it shares them.</div>
-          <div id="rules-status" class="hint" style="margin-top:8px"></div>
-          <div class="btn-row">
-            <button type="button" class="btn btn-secondary btn-sm" id="rules-upload">Upload guidelines (.zip or .md)…</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="rules-remove">Remove</button>
-          </div>
-          <input type="file" id="rules-file" hidden multiple accept=".zip,.md,.markdown,application/zip">
-          <div class="hint" id="rules-msg" role="status" aria-live="polite"></div>
-          <div class="ai-block" id="rules-confirm" hidden></div>
-          <div id="rules-coverage"></div>
-          <div id="rules-suppressed"></div>
+    <section id="view-settings" class="view set-view" hidden>
+      <div class="set-wrap">
+        <nav class="set-nav" aria-label="Settings sections">
+          <button type="button" class="set-nav-btn on" data-sec="general" aria-current="true">General</button>
+          <button type="button" class="set-nav-btn" data-sec="guidance">Guidelines &amp; AI</button>
+          <button type="button" class="set-nav-btn" data-sec="backups">Backups</button>
+          <button type="button" class="set-nav-btn" data-sec="advanced">Advanced</button>
+        </nav>
+        <div class="set-main">
+          <h2 class="h2">Settings</h2>
+
+          <section class="set-sec" data-sec="general">
+            <h3 class="set-h">General</h3>
+            <div class="hint">Personalize scanning and canvas navigation.</div>
+            <div class="set-card">
+              <h4 class="set-card-h">Reviewer</h4>
+              <label class="label" for="reviewer">Reviewer name</label>
+              <input type="text" class="field" id="reviewer" maxlength="80">
+              <div class="hint">Used to track who reviewed content.</div>
+            </div>
+            <div class="set-card">
+              <h4 class="set-card-h">Scanning</h4>
+              <label class="set-row"><span class="set-txt"><b>Include component instance text</b><span class="hint">Applies to your next scan.</span></span><span class="sw"><input type="checkbox" class="switch" id="include-instances"><span class="sw-state"></span></span></label>
+              <label class="set-row"><span class="set-txt"><b>Scan selection on startup</b><span class="hint">Only selected layers; never the whole page.</span></span><span class="sw"><input type="checkbox" class="switch" id="auto-scan"><span class="sw-state"></span></span></label>
+            </div>
+            <div class="set-card">
+              <h4 class="set-card-h">Canvas &amp; navigation</h4>
+              <label class="set-row"><span class="set-txt"><b>Select layer while navigating</b><span class="hint">Pan only when needed. Your zoom never changes. “Locate layer” zooms to it.</span></span><span class="sw"><input type="checkbox" class="switch" id="follow-selection"><span class="sw-state"></span></span></label>
+              <label class="set-row"><span class="set-txt"><b>Follow canvas selection</b><span class="hint">Open matching copy for what you select; layers not listed yet are added.</span></span><span class="sw"><input type="checkbox" class="switch" id="canvas-select"><span class="sw-state"></span></span></label>
+              <label class="set-row"><span class="set-txt"><b>Show review indicators</b><span class="hint">Colored dots beside reviewed layers while the plugin is open. Turning this off keeps all review records.</span></span><span class="sw"><input type="checkbox" class="switch" id="show-markers"><span class="sw-state"></span></span></label>
+              <button type="button" class="link-btn" id="about-indicators">About indicators</button>
+              <div class="hint" id="marker-msg" role="status"></div>
+            </div>
+          </section>
+
+          <section class="set-sec" data-sec="guidance" hidden>
+            <h3 class="set-h">Guidelines &amp; AI</h3>
+            <div class="hint">Suggestions are drafts. You approve every change; nothing changes in the design on its own.</div>
+            <div class="set-card">
+              <h4 class="set-card-h"><label for="guidance-source">Suggestion source</label></h4>
+              <select id="guidance-source" class="field">
+                <option value="service">Content review service (AI)</option>
+                <option value="rules">Local guideline rules (uploaded Markdown)</option>
+                <option value="both">Local rules first, then AI</option>
+              </select>
+              <div class="hint" id="source-both-note" hidden>Check locally first; send uncovered items to the service. If no rules are uploaded, everything goes to the AI service.</div>
+            </div>
+
+            <div class="set-card" id="rules-panel" hidden>
+              <div class="set-card-top">
+                <h4 class="set-card-h">Local guidelines <span class="pill-ok" id="rules-pill" hidden>Loaded</span></h4>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-secondary btn-sm" id="rules-upload">Upload .zip or .md</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="rules-remove">Remove</button>
+                </div>
+              </div>
+              <div id="rules-status" class="hint"></div>
+              <input type="file" id="rules-file" hidden multiple accept=".zip,.md,.markdown,application/zip">
+              <div class="hint">Rules are read and checked in this window; nothing is sent anywhere. Uploads apply immediately and are shared in this Figma file.</div>
+              <div class="hint" id="rules-msg" role="status" aria-live="polite"></div>
+              <div class="ai-block" id="rules-confirm" hidden></div>
+              <details class="set-more">
+                <summary>Coverage &amp; validation report</summary>
+                <div id="rules-coverage"></div>
+                <div id="rules-suppressed"></div>
+              </details>
+            </div>
+
+            <div class="set-card" id="ai-service-panel">
+              <div class="set-card-top">
+                <h4 class="set-card-h">AI review service <span class="pill-demo" id="ai-mode-pill">Demo mode</span></h4>
+              </div>
+              <div class="set-row set-row-seg">
+                <span class="set-txt"><b>Service</b></span>
+                <span class="seg" role="radiogroup" aria-label="AI service">
+                  <button type="button" role="radio" class="seg-btn on" data-mode="demo" aria-checked="true">Demo</button>
+                  <button type="button" role="radio" class="seg-btn" data-mode="connected" aria-checked="false">Connected service</button>
+                </span>
+              </div>
+              <div class="hint" id="ai-mode-hint">Using simulated responses. No live AI connection.</div>
+              <details class="set-more" id="ai-conn">
+                <summary>Connection &amp; test settings</summary>
+                <div id="ai-url-row" hidden>
+                  <label class="label" for="ai-endpoint">Service URL</label>
+                  <input type="url" class="field" id="ai-endpoint" maxlength="300" placeholder="https://…" autocomplete="off" spellcheck="false">
+                  <div class="hint">https only. The domain must also be allowed in the plugin manifest (networkAccess) before Figma will let the plugin call it. Content Buddy stores no credentials for it.</div>
+                </div>
+                <div id="ai-mock-row">
+                  <label class="label" for="ai-mock-mode">Test service behavior</label>
+                  <select id="ai-mock-mode" class="field"></select>
+                  <div class="hint">For trying the Review screens without a real service: normal answers, partial failures, a failing second request, or no answer at all.</div>
+                </div>
+              </details>
+              <label class="set-row"><span class="set-txt"><b>Show low-confidence suggestions</b><span class="hint">Off by default. Weak or ambiguous matches stay hidden from the list, the detail view and the canvas.</span></span><span class="sw"><input type="checkbox" class="switch" id="ai-show-low"><span class="sw-state"></span></span></label>
+              <details class="set-more">
+                <summary>Data sent to the service</summary>
+                <div class="hint">“Analyze with AI” sends the copy of the items you choose, plus layer type, component name and screen name, to the content review service. It never changes your design and never approves anything.</div>
+              </details>
+              <div class="set-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="ai-clear">Clear stored suggestions</button>
+                <span class="hint">Keeps proposals and review statuses.</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="set-sec" data-sec="backups" hidden>
+            <h3 class="set-h">Backups</h3>
+            <div class="hint">CSV backups of your review work.</div>
+            <div class="set-card">
+              <label class="set-row"><span class="set-txt"><b>Download a CSV backup after each import</b><span class="hint">Saves every loaded layer to your Downloads folder each time an import finishes.</span></span><span class="sw"><input type="checkbox" class="switch" id="backup-after-import"><span class="sw-state"></span></span></label>
+              <label class="set-row"><span class="set-txt"><b>Try to download a CSV backup when the plugin closes</b><span class="hint">Best effort: Figma’s own × cannot be intercepted and the browser may block the download. The × in Content Buddy’s top bar always asks first.</span></span><span class="sw"><input type="checkbox" class="switch" id="backup-on-close"><span class="sw-state"></span></span></label>
+            </div>
+          </section>
+
+          <section class="set-sec" data-sec="advanced" hidden>
+            <h3 class="set-h">Advanced</h3>
+            <div class="hint">Diagnostics and developer details.</div>
+            <div class="set-card">
+              <h4 class="set-card-h">Diagnostics</h4>
+              <div class="set-row"><span class="set-txt"><b>Plugin version</b></span><span id="adv-version" class="hint"></span></div>
+              <div class="set-row"><span class="set-txt"><b>Window size</b></span><span id="adv-size" class="hint"></span></div>
+            </div>
+          </section>
+          <div class="hint" id="settings-msg" role="status"></div>
         </div>
-        <div id="ai-service-panel">
-        <h3 class="h3" style="margin-top:20px">AI suggestions</h3>
-        <div class="hint">“Analyze with AI” sends the copy of the items you choose, plus layer type, component name and screen name, to a content review service. It never changes your design and never approves anything. Content Buddy stores no credentials for it.</div>
-        <label class="label" for="ai-endpoint" style="margin-top:10px">Service URL</label>
-        <input type="url" class="field" id="ai-endpoint" maxlength="300" placeholder="Leave empty to use the built-in test service" autocomplete="off" spellcheck="false">
-        <div class="hint">https only. The domain must also be allowed in the plugin manifest (networkAccess) before Figma will let the plugin call it.</div>
-        <div id="ai-mock-row">
-          <label class="label" for="ai-mock-mode" style="margin-top:10px">Test service behavior</label>
-          <select id="ai-mock-mode" class="field"></select>
-          <div class="hint">For trying the Review screens without a real service: normal answers, partial failures, a failing second request, or no answer at all.</div>
+        <div class="set-foot">
+          <span class="set-dirty" id="set-dirty" hidden><span class="dot"></span>Unsaved changes</span>
+          <span class="grow"></span>
+          <button type="button" class="btn btn-secondary" id="cancel-settings">Cancel</button>
+          <button type="button" class="btn btn-primary" id="save-settings">Save settings</button>
         </div>
-        </div>
-        <label class="check" style="margin-top:12px">
-          <input type="checkbox" id="ai-show-low">
-          <span>Show low-confidence suggestions
-            <span class="hint" style="display:block">Off by default: weak or ambiguous matches stay hidden from the list, the detail view and the canvas.</span>
-          </span>
-        </label>
-        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear" style="margin-top:10px">Clear stored suggestions</button>
-        <div class="hint">Removes stored suggestions only. Review statuses and proposals are not touched.</div>
-        <h3 class="h3" style="margin-top:20px">Backups</h3>
-        <label class="check">
-          <input type="checkbox" id="backup-after-import">
-          <span>Download a CSV backup after each import
-            <span class="hint" style="display:block">Saves every loaded layer to your Downloads folder each time an import finishes.</span>
-          </span>
-        </label>
-        <label class="check">
-          <input type="checkbox" id="backup-on-close">
-          <span>Try to download a CSV backup when the plugin closes
-            <span class="hint" style="display:block">Best effort: Figma’s own × cannot be intercepted and the browser may block the download. The × in Content Buddy’s top bar always asks first.</span>
-          </span>
-        </label>
-        <div class="hint" id="marker-msg" role="status" style="margin-top:6px"></div>
-        <button type="button" class="btn btn-primary" id="save-settings" style="margin-top:16px;width:100%">Save settings</button>
-        <div class="hint" id="settings-msg" style="margin-top:8px"></div>
       </div>
     </section>
   </div>

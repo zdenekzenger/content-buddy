@@ -64,6 +64,7 @@ export function initRules(ctx: RulesContext) {
     ($("rules-upload") as HTMLButtonElement).disabled = ctx.readOnly() || pending !== null;
     ($("rules-remove") as HTMLButtonElement).disabled = ctx.readOnly() || !state.stored;
     $("rules-remove").hidden = !state.stored;
+    $("rules-pill").hidden = !state.stored;
     $("rules-msg").textContent = msg;
   }
 
