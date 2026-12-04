@@ -369,6 +369,8 @@ The local-rules provider runs rules parsed from uploaded guideline Markdown (con
 
 ## 23. Local rules first, then AI (Phase C, C3 done in 0.20.0)
 
+C4 (0.20.1): `flagRuleConflict` (src/guidelines/conflict.ts) runs the active rules on each AI suggestion in `both` mode; a hit sets `outcome.ruleConflict {suggestion, ruleIds, originalConfidence}` and lowers confidence one step. Local only, never sent to the service.
+
 C3: `guidanceSource: "both"` is only in effect when a rule set is stored (`ai.isBoth()`); otherwise the AI service handles everything. The filter has `off | any | rule | ai` (`ai.aiFilter`, `filterMatches`).
 
 

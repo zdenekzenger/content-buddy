@@ -31,7 +31,7 @@ export interface ReviewRequest {
 export interface GuidanceRef { file: string; section?: string }
 
 export type AiOutcome =
-  | { kind: "suggestion"; suggestion: string; reason: string; guidance: GuidanceRef[]; confidence: AiConfidence; /** Optional: ids of the guideline rules that produced it (only a rule-based provider sends them). */ ruleIds?: string[] }
+  | { kind: "suggestion"; suggestion: string; reason: string; guidance: GuidanceRef[]; confidence: AiConfidence; /** Optional: ids of the guideline rules that produced it (only a rule-based provider sends them). */ ruleIds?: string[]; /** Set locally when a guideline rule would still change this AI text. The text itself is never rewritten. */ ruleConflict?: { suggestion: string; ruleIds: string[]; originalConfidence: AiConfidence } }
   | { kind: "none" }
   | { kind: "failed"; error: string };
 

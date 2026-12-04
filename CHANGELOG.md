@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.1 — Rule conflict note on AI suggestions (Phase C4)
+
+- In "Local rules first, then AI", an AI suggestion that a guideline rule would still change is kept as written, shows "Conflicts with a guideline rule…" with what the rule would produce, and its confidence is lowered one step. The AI text is never rewritten. Rules are re-checked on every run, including reused results.
+- Verified: build, typecheck and tests (3 new); not run in Figma.
+
 ## 0.20.0 — Local rules first, then AI (Phase C3)
 
 - Settings → Guidance source has a third option, **Local rules first, then AI**. Rules check every item on this device; only items no rule covers go to the AI service. Both the rules panel and the AI service panel show in this mode.

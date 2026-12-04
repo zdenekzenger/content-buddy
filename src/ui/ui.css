@@ -503,6 +503,7 @@ body.minimized .topnav-tab, body.minimized .ab-ver { display: none; }
 #rules-confirm { margin-top: 10px; }
 #rules-panel[hidden], #ai-service-panel[hidden] { display: none; }
 
+.ai-conflict { font-size: 12px; border-left: 3px solid currentColor; padding: 2px 8px; margin: 4px 0; opacity: .85; }
 .ai-rules { display: flex; flex-direction: column; gap: 2px; }
 .ai-rule { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 .ai-rule-text { min-width: 0; overflow-wrap: anywhere; }

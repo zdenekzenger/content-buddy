@@ -149,3 +149,4 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 141. In that mode, Check on scanned items: rule-matched items say "Suggestion (guideline rule)", the rest "Suggestion (AI)"; the privacy line names the service and what is sent.
 142. In that mode with no rules uploaded, Check sends everything to the AI service.
 143. The filter menu lists All, Rule and AI suggestions with counts; each narrows the list correctly.
+144. In "Local rules first, then AI", an AI suggestion containing wording a rule covers shows the conflict note with the rule result, one step lower confidence, and the text unchanged.

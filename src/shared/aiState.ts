@@ -154,7 +154,10 @@ function parseOutcome(o: unknown): AiOutcome | null {
     const guidance = o.guidance.filter((g): g is { file: string; section?: string } => isObj(g) && typeof g.file === "string").map((g) => ({ file: g.file, ...(typeof g.section === "string" ? { section: g.section } : {}) }));
     if (guidance.length === 0) return null;
     const ruleIds = Array.isArray(o.ruleIds) ? o.ruleIds.filter((x): x is string => typeof x === "string") : [];
-    return { kind: "suggestion", suggestion: o.suggestion, reason: o.reason, guidance, confidence: o.confidence === "high" || o.confidence === "low" ? o.confidence : "medium", ...(ruleIds.length ? { ruleIds } : {}) };
+    const c = isObj(o.ruleConflict) ? o.ruleConflict : null;
+    const oc = c && (c.originalConfidence === "high" || c.originalConfidence === "medium" || c.originalConfidence === "low") ? (c.originalConfidence as "high" | "medium" | "low") : null;
+    const rc = c && oc && typeof c.suggestion === "string" && Array.isArray(c.ruleIds) ? { suggestion: c.suggestion, ruleIds: c.ruleIds.filter((x): x is string => typeof x === "string").slice(0, 10), originalConfidence: oc } : null;
+    return { kind: "suggestion", suggestion: o.suggestion, reason: o.reason, guidance, confidence: o.confidence === "high" || o.confidence === "low" ? o.confidence : "medium", ...(ruleIds.length ? { ruleIds } : {}), ...(rc ? { ruleConflict: rc } : {}) };
   }
   return null;
 }

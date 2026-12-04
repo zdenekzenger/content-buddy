@@ -5,6 +5,7 @@ import { aiCounts, aiView, canReplace, makeEntry, planRun, serviceCache, type Ai
 import { AI } from "../shared/config.ts";
 import { mockProvider } from "../shared/mockService.ts";
 import { rulesProvider } from "../guidelines/engine.ts";
+import { flagRuleConflict } from "../guidelines/conflict.ts";
 import { activeRules, effectiveVersion, type RuleSetState } from "../shared/ruleSet.ts";
 import type { SandboxToUi, UiToSandbox } from "../shared/messages.ts";
 import type { DiscoveredText, Settings } from "../shared/types.ts";
@@ -115,7 +116,8 @@ export function initAi(ctx: AiContext) {
           const out: AiEntry[] = [];
           const at = new Date().toISOString();
           for (const it of r.items) for (const d of groups.targets.get(it.id) ?? []) {
-            const o: AiOutcome = r.outcomes.get(it.id) ?? { kind: "failed", error: "No result for this item" };
+            const raw: AiOutcome = r.outcomes.get(it.id) ?? { kind: "failed", error: "No result for this item" };
+            const o = source === "rules" ? raw : flagRuleConflict(raw, activeRules(ctx.rules().stored, ctx.rules().suppressions));
             analyzing.delete(d.nodeId);
             run!.done++;
             if (!canReplace(entries.get(d.nodeId))) continue; // a suggestion already used stays as it is
@@ -331,7 +333,8 @@ export function initAi(ctx: AiContext) {
         use.disabled = ctx.readOnly();
         acts.append(use, btn("Dismiss", "btn btn-ghost btn-sm", () => setDecision(d.nodeId, "dismissed")));
         const used = isRuleEntry(d.nodeId) ? ruleList(o.ruleIds ?? []) : null;
-        body.push(text, why, refs, ...(used ? [used] : []), acts, el("div", "hint", `${isRuleEntry(d.nodeId) ? "Produced by a rule written in your guideline files." : "A draft based on your content guidelines."} Using it adds a Proposed change that still needs your approval; nothing changes in the design.`));
+        const clash = o.ruleConflict ? el("div", "ai-conflict", `Conflicts with a guideline rule: it would still change this text to “${o.ruleConflict.suggestion}”. Confidence was lowered; the suggestion is unchanged.`) : null;
+        body.push(text, ...(clash ? [clash] : []), why, refs, ...(used ? [used] : []), acts, el("div", "hint", `${isRuleEntry(d.nodeId) ? "Produced by a rule written in your guideline files." : "A draft based on your content guidelines."} Using it adds a Proposed change that still needs your approval; nothing changes in the design.`));
         break;
       }
     }
