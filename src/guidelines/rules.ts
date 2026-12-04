@@ -22,7 +22,7 @@ export interface Rule {
   source: { file: string; section: string[]; line: number; origin: RuleOrigin; explicitId: boolean };
 }
 
-export interface RuleResult { rule?: Rule; /** Further rules from the same row (a cell that lists several wrong forms). */ more?: Rule[]; invalid?: string }
+export interface RuleResult { rule?: Rule; /** The row holds no wrong wording, only an example of the right one: data, not a rule. */ example?: string; /** Further rules from the same row (a cell that lists several wrong forms). */ more?: Rule[]; invalid?: string }
 
 /** Confidence follows the rule type, not the author's optimism (a rule block may lower it, never raise it above the type). */
 export const DEFAULT_CONFIDENCE: Record<RuleKind, Confidence> = { replace: "high", capitalize: "high", acronym: "medium", remove: "medium", regex: "medium" };
@@ -88,7 +88,11 @@ function unusable(x: string): string | null {
 
 /** One row of a recognized table. */
 export function ruleFromRow(u: Unit, kind: Exclude<TableKind, "partial" | "unknown" | "reference">, cols: [number, number]): RuleResult {
-  const a = tidy(u.cells?.[cols[0]] ?? ""), b = tidy(u.cells?.[cols[1]] ?? "");
+  const POS = /\s*\((?:noun|verb|adjective|adverb)\)/gi; // a part-of-speech tag is only a hint: dropped, and the rule is trusted less
+  const rawA = tidy(u.cells?.[cols[0]] ?? ""), rawB = tidy(u.cells?.[cols[1]] ?? "");
+  const tagged = kind === "terminology" && (rawA.search(POS) >= 0 || rawB.search(POS) >= 0); // search ignores the g flag's lastIndex
+  const a = rawA.replace(POS, "").trim(), b = rawB.replace(POS, "").trim();
+  if (!a && b && kind === "terminology") return { example: "Example of the preferred wording, with no wording to avoid" };
   if (!a) return { invalid: "The first column is empty" };
   if (!b) return { invalid: "The second column is empty (write “Remove phrase” to remove the text)" };
   if (kind === "terminology") {
@@ -103,7 +107,7 @@ export function ruleFromRow(u: Unit, kind: Exclude<TableKind, "partial" | "unkno
       if (w === b) return { invalid: "“Don’t use” and “Use” are identical" };
       // Only the capitalization differs: a capitalization rule (medium: the wording may legitimately start a sentence).
       if (normText(w) === normText(b)) rules.push(base(u, "terminology-table", "capitalize", b, b, { confidence: "medium" }));
-      else rules.push(base(u, "terminology-table", "replace", w, b));
+      else rules.push(base(u, "terminology-table", "replace", w, b, tagged ? { confidence: "medium" } : {}));
     }
     const [first, ...more] = rules;
     return { rule: first!, more };

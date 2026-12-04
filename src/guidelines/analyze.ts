@@ -133,6 +133,7 @@ export function analyze(files: { name: string; text: string }[], opts: { baselin
         if (tc.kind === "partial") { units.push({ ...base, cls: "invalid", reason: `This table ${tc.why}, so its rows cannot be read` }); continue; }
         if (tc.kind !== "unknown") {
           const r = ruleFromRow(u, tc.kind, tc.cols!);
+          if (r.example) { units.push({ ...base, cls: "reference", reason: r.example }); continue; }
           if (r.rule) { rules.push(r.rule, ...(r.more ?? [])); units.push({ ...base, cls: "recognized", reason: `${tc.kind} table row${r.more?.length ? ` (${1 + r.more.length} rules)` : ""}`, ruleId: r.rule.id }); }
           else units.push({ ...base, cls: "invalid", reason: r.invalid ?? "Invalid row" });
           continue;
