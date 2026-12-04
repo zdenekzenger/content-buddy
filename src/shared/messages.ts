@@ -1,6 +1,7 @@
-import type { MarkerFilter, MarkerKind } from "./markers.ts";
+import type { MarkerFilter, PtKind } from "./markers.ts";
 import type { HealthReport } from "./health.ts";
 import type { HistoryEntry } from "./history.ts";
+import type { AiEntry, AiDecision } from "./aiState.ts";
 import type { ApplyMode, ApplyResult, ConflictAction, DiscoveredText, LastImport, RecordPatch, ScanMode, ScanScope, Settings, UiState } from "./types.ts";
 
 // Single source of truth for the UI <-> sandbox protocol (SPEC.md §4).
@@ -15,6 +16,10 @@ export type UiToSandbox =
   | { type: "APPLY_BATCH"; nodeIds: string[] }
   | { type: "REVERT"; nodeId: string }
   | { type: "IMPORT_RECORDS"; rows: { nodeId: string; patch: RecordPatch; /** CSV line, kept as provenance */ line?: number }[]; /** one id for the whole import, shared by every batch of it */ batch: { id: string; at: string } }
+  | { type: "AI_GET" }
+  | { type: "AI_SAVE"; entries: AiEntry[]; guidelineVersion: string | null }
+  | { type: "AI_SET"; nodeId: string; decision: AiDecision }
+  | { type: "AI_CLEAR" }
   | { type: "HEALTH_CHECK" }
   | { type: "RELINK"; recordId: string; nodeId: string }
   | { type: "KEEP_STAMP"; recordId: string; nodeId: string }
@@ -67,12 +72,13 @@ export type SandboxToUi =
   | { type: "RECORD_SAVED"; item: DiscoveredText }
   | { type: "LAST_IMPORT"; lastImport: LastImport | null }
   | { type: "IMPORT_DONE"; items: DiscoveredText[]; failed: { nodeId: string; reason: string }[] }
+  | { type: "AI_DATA"; entries: AiEntry[]; guidelineVersion: string | null }
   | { type: "HEALTH_RESULT"; report: HealthReport; corruptKeys: number }
   | { type: "HEALTH_ACTION"; action: "relink" | "keep" | "forget"; recordId: string; ok: boolean; message: string }
   | { type: "SELECTED"; count: number; otherPages: number }
-  | { type: "MARKERS_STATE"; enabled: boolean; filter: MarkerFilter; shown: number; attention: number; /** reviewed layers hidden by the marker filter */ filteredOut?: number; /** reviewed layers that are hidden or have no position */ unplaced?: number; /** reviewed layers left without a marker because the canvas marker limit was reached */ capped?: number; error?: string }
+  | { type: "MARKERS_STATE"; enabled: boolean; filter: MarkerFilter; shown: number; attention: number; /** AI suggestion markers drawn */ ai?: number; /** reviewed layers hidden by the marker filter */ filteredOut?: number; /** reviewed layers that are hidden or have no position */ unplaced?: number; /** reviewed layers left without a marker because the canvas marker limit was reached */ capped?: number; error?: string }
   | { type: "MARKER_SELECTED"; nodeId: string }
-  | { type: "CLUSTER_SELECTED"; members: { recordId: string; nodeId: string; label: string; sub: string; marker: MarkerKind | null }[] }
+  | { type: "CLUSTER_SELECTED"; members: { recordId: string; nodeId: string; label: string; sub: string; marker: PtKind | null }[] }
   | { type: "HISTORY"; entries: HistoryEntry[]; currentPage: string }
   | { type: "NODE_NOT_FOUND"; nodeId: string }
   | { type: "ERROR"; message: string; context?: string };

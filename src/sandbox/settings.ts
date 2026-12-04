@@ -1,4 +1,6 @@
 import type { Settings, UiState } from "../shared/types.ts";
+import { sanitizeMockMode } from "../shared/mockService.ts";
+import { sanitizeEndpoint } from "../shared/aiConfig.ts";
 import { sanitizeMarkerFilter } from "../shared/markers.ts";
 import { sanitizeSplit, SPLIT } from "../shared/layout.ts";
 
@@ -8,7 +10,7 @@ const UI_KEY = "cb.ui.v1";
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 
 export async function loadSettings(): Promise<Settings> {
-  const defaults: Settings = { reviewerName: figma.currentUser?.name ?? "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false };
+  const defaults: Settings = { reviewerName: figma.currentUser?.name ?? "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false, aiEndpoint: "", aiMockMode: "normal", aiShowLow: false };
   try {
     const saved = (await figma.clientStorage.getAsync(KEY)) as Partial<Settings> | undefined;
     return {
@@ -22,6 +24,9 @@ export async function loadSettings(): Promise<Settings> {
       skipApproved: bool(saved?.skipApproved, defaults.skipApproved),
       backupAfterImport: bool(saved?.backupAfterImport, false),
       backupOnClose: bool(saved?.backupOnClose, false),
+      aiEndpoint: sanitizeEndpoint(saved?.aiEndpoint),
+      aiMockMode: sanitizeMockMode(saved?.aiMockMode),
+      aiShowLow: bool(saved?.aiShowLow, false),
     };
   } catch {
     return defaults; // storage can throw; fall back rather than fail the plugin
@@ -40,6 +45,9 @@ export async function saveSettings(s: Settings): Promise<Settings> {
     skipApproved: s.skipApproved !== false,
     backupAfterImport: s.backupAfterImport === true,
     backupOnClose: s.backupOnClose === true,
+    aiEndpoint: sanitizeEndpoint(s.aiEndpoint),
+    aiMockMode: sanitizeMockMode(s.aiMockMode),
+    aiShowLow: s.aiShowLow === true,
   };
   await figma.clientStorage.setAsync(KEY, clean);
   return clean;

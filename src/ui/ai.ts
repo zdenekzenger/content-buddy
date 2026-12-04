@@ -1,0 +1,285 @@
+import { hashText, type AiOutcome } from "../shared/aiContract.ts";
+import { runAnalysis, type ReviewProvider } from "../shared/aiRunner.ts";
+import { aiCounts, aiView, makeEntry, planRun, type AiDecision, type AiEntry, type AiMeta, type AiView } from "../shared/aiState.ts";
+import { AI } from "../shared/config.ts";
+import { mockProvider } from "../shared/mockService.ts";
+import type { SandboxToUi, UiToSandbox } from "../shared/messages.ts";
+import type { DiscoveredText, Settings } from "../shared/types.ts";
+
+/** AI suggestions (SPEC.md §21). Owns AI state only; review statuses are never read or written here. */
+export interface AiContext {
+  items(): DiscoveredText[];
+  inList(): DiscoveredText[];
+  selected(): DiscoveredText | undefined;
+  settings(): Settings;
+  readOnly(): boolean;
+  send(m: UiToSandbox): void;
+  toast(msg: string): void;
+  /** AI state changed for these items (empty = all): refresh rows, the open detail view and counts. */
+  changed(nodeIds: string[]): void;
+  /** "Use suggestion": ui.ts turns it into a Proposed change through the normal save path. */
+  use(d: DiscoveredText, text: string, guidelineVersion: string | null): void;
+  /** The AI-only filter was toggled. */
+  filterToggled(): void;
+}
+
+const el = (tag: string, cls = "", text?: string): HTMLElement => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const btn = (label: string, cls: string, onClick: () => void): HTMLButtonElement => {
+  const b = el("button", cls, label) as HTMLButtonElement;
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+};
+
+/** The only place that knows how to reach a service: a URL from Settings, or the built-in test service. */
+function httpProvider(url: string): ReviewProvider {
+  return {
+    async review(req, signal) {
+      const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(req), signal, credentials: "omit", referrerPolicy: "no-referrer" });
+      if (!res.ok) throw new Error(`The service answered ${res.status}`);
+      return res.json();
+    },
+  };
+}
+
+export const CONFIDENCE_LABEL = { high: "High confidence", medium: "Medium confidence", low: "Low confidence" } as const;
+
+export function initAi(ctx: AiContext) {
+  const entries = new Map<string, AiEntry>();
+  let meta: AiMeta = { guidelineVersion: null };
+  let loaded = false;
+  let aiOnly = false;
+  let scope: "list" | "item" = "list";
+  let run: { total: number; done: number; ctl: AbortController } | null = null;
+  let note = "";
+  const analyzing = new Set<string>();
+
+  const showLow = () => ctx.settings().aiShowLow;
+  const view = (d: DiscoveredText): AiView => aiView(entries.get(d.nodeId), d, meta, showLow());
+  const provider = (): ReviewProvider => { const s = ctx.settings(); return s.aiEndpoint ? httpProvider(s.aiEndpoint) : mockProvider({ mode: s.aiMockMode }); };
+  const serviceName = (): string => { const u = ctx.settings().aiEndpoint; if (!u) return "the built-in test service"; try { return new URL(u).host; } catch { return "the configured service"; } };
+
+  function apply(list: AiEntry[], gv: string | null) {
+    for (const e of list) entries.set(e.nodeId, e);
+    if (gv !== null) meta = { guidelineVersion: gv };
+    ctx.send({ type: "AI_SAVE", entries: list, guidelineVersion: gv });
+    ctx.changed(list.map((e) => e.nodeId));
+  }
+
+  async function analyze(list: DiscoveredText[], force = false) {
+    if (run || ctx.readOnly()) return;
+    if (list.length === 0) { ctx.toast("Nothing to analyze"); return; }
+    const plan = planRun(list, entries, meta, force);
+    const now = new Date().toISOString();
+    const copied = plan.reused.filter((r) => r.from.nodeId !== r.d.nodeId).map((r) => makeEntry(r.d, r.from.outcome, r.from.guidelineVersion, now));
+    if (copied.length) apply(copied, null);
+    if (plan.send.length === 0) { note = `Nothing new to analyze: ${plan.reused.length} already analyzed with the current guidelines.`; ctx.toast("Already up to date"); renderBar(); return; }
+    const targetCount = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
+    const ctl = new AbortController();
+    run = { total: targetCount, done: 0, ctl };
+    note = "";
+    let failed = 0;
+    for (const t of plan.targets.values()) for (const d of t) analyzing.add(d.nodeId);
+    ctx.changed([...analyzing]);
+    renderBar();
+    try {
+      const summary = await runAnalysis(provider(), plan.send, {
+        ...AI, signal: ctl.signal,
+        onBatch: (r) => {
+          const out: AiEntry[] = [];
+          const at = new Date().toISOString();
+          for (const it of r.items) for (const d of plan.targets.get(it.id) ?? []) {
+            const o: AiOutcome = r.outcomes.get(it.id) ?? { kind: "failed", error: "No result for this item" };
+            if (o.kind === "failed") failed++;
+            out.push(makeEntry(d, o, r.guidelineVersion, at));
+            analyzing.delete(d.nodeId);
+            run!.done++;
+          }
+          apply(out, r.guidelineVersion);
+          renderBar();
+        },
+      });
+      const left = [...analyzing];
+      analyzing.clear();
+      if (left.length) ctx.changed(left);
+      const ok = (run?.done ?? 0) - failed;
+      note = summary.cancelled
+        ? `Cancelled. ${run?.done ?? 0} of ${targetCount} analyzed; results so far are kept.`
+        : failed > 0 ? `${ok} of ${targetCount} analyzed. ${failed} could not be analyzed.${plan.reused.length ? ` ${plan.reused.length} reused.` : ""}` : `${targetCount} analyzed.${plan.reused.length ? ` ${plan.reused.length} reused from earlier results.` : ""}`;
+    } catch (e) {
+      analyzing.clear();
+      note = `Analysis stopped: ${e instanceof Error ? e.message : "unknown error"}`;
+      ctx.changed([]);
+    } finally {
+      run = null;
+      renderBar();
+    }
+  }
+
+  const cancel = () => run?.ctl.abort();
+  const analyzeScope = () => void analyze(scope === "item" ? (ctx.selected() ? [ctx.selected()!] : []) : ctx.inList());
+  const retryFailed = () => void analyze(ctx.items().filter((d) => view(d) === "failed"));
+
+  function setDecision(nodeId: string, decision: AiDecision) {
+    const e = entries.get(nodeId);
+    if (!e) return;
+    entries.set(nodeId, { ...e, decision });
+    ctx.send({ type: "AI_SET", nodeId, decision });
+    ctx.changed([nodeId]);
+  }
+
+  /* ───────────── list-side bar ───────────── */
+
+  function renderBar() {
+    const host = document.getElementById("ai-bar");
+    if (!host) return;
+    host.hidden = ctx.readOnly();
+    if (host.hidden) return;
+    const c = aiCounts(ctx.items(), entries, meta, showLow());
+    const row = el("div", "ai-row");
+    if (run) {
+      const pct = run.total ? run.done / run.total : 0;
+      const prog = el("div", "ai-progress");
+      const bar = el("div", "ai-progress-bar");
+      bar.style.width = `${Math.round(pct * 100)}%`;
+      prog.append(bar);
+      row.append(el("span", "ai-status", `Analyzing ${run.done} of ${run.total}…`), btn("Cancel", "btn btn-ghost btn-sm", cancel));
+      host.replaceChildren(row, prog, el("div", "hint", `Sending copy and basic context to ${serviceName()}. Nothing is changed in your design.`));
+      host.setAttribute("aria-busy", "true");
+      return;
+    }
+    host.removeAttribute("aria-busy");
+    const sel = el("select", "field compact") as HTMLSelectElement;
+    sel.setAttribute("aria-label", "What to analyze");
+    const list = ctx.inList();
+    const o1 = el("option", "", `Items in the list (${list.length})`) as HTMLOptionElement; o1.value = "list";
+    const o2 = el("option", "", "Selected item") as HTMLOptionElement; o2.value = "item";
+    sel.append(o1, o2);
+    sel.value = scope;
+    sel.addEventListener("change", () => { scope = sel.value === "item" ? "item" : "list"; renderBar(); });
+    const target = scope === "item" ? (ctx.selected() ? [ctx.selected()!] : []) : list;
+    const plan = planRun(target, entries, meta);
+    const pending = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
+    const go = btn("✦ Analyze with AI", "btn btn-secondary btn-sm", analyzeScope);
+    go.disabled = target.length === 0;
+    go.title = "Ask the content review service for suggestions. You choose what to do with each one.";
+    row.append(go, sel);
+    const chips = el("div", "ai-chips");
+    const chip = (label: string, on: boolean, click?: () => void) => {
+      const b = btn(label, `ai-chip${on ? " on" : ""}`, click ?? (() => {}));
+      if (click) b.setAttribute("aria-pressed", String(on)); else b.disabled = true;
+      return b;
+    };
+    if (c.suggestions || aiOnly) chips.append(chip(`${c.suggestions} AI suggestion${c.suggestions === 1 ? "" : "s"}`, aiOnly, () => setAiOnly(!aiOnly)));
+    if (c.outdated) chips.append(chip(`${c.outdated} outdated`, false));
+    if (c.failed) { chips.append(chip(`${c.failed} failed`, false), btn("Retry failed", "btn btn-ghost btn-sm", retryFailed)); }
+    const line = el("div", "hint ai-line", target.length === 0 ? "Select an item to analyze it." : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`);
+    host.replaceChildren(row, ...(chips.childElementCount ? [chips] : []), line, ...(note ? [el("div", "ai-note", note)] : []));
+    const cb = document.getElementById("ai-only") as HTMLInputElement | null;
+    if (cb) cb.checked = aiOnly;
+    const lab = document.getElementById("ai-only-label");
+    if (lab) lab.textContent = `AI suggestions (${c.suggestions})`;
+  }
+
+  function setAiOnly(on: boolean) {
+    aiOnly = on;
+    ctx.filterToggled();
+    renderBar();
+  }
+
+  /* ───────────── detail block ───────────── */
+
+  function fillBlock(host: HTMLElement, d: DiscoveredText) {
+    const e = entries.get(d.nodeId);
+    const v = analyzing.has(d.nodeId) ? "analyzing" : view(d);
+    const head = el("div", "ai-head");
+    head.append(el("span", "ai-title", "Suggestion (AI)"));
+    const body: HTMLElement[] = [];
+    const retry = (label: string, force = true) => btn(label, "btn btn-secondary btn-sm", () => void analyze([d], force));
+    switch (v) {
+      case "analyzing":
+        body.push(el("div", "hint", "Analyzing…"));
+        break;
+      case "none":
+        body.push(el("div", "hint", "Not analyzed yet."), ...(ctx.readOnly() ? [] : [retry("Analyze this item", false)]));
+        break;
+      case "no_suggestion":
+        body.push(el("div", "hint", "The AI had no suggestion for this copy under the current guidelines. That is not a review: it does not mean the copy is approved."), retry("Analyze again"));
+        break;
+      case "failed":
+        body.push(el("div", "ai-error", `Could not be analyzed: ${e && e.outcome.kind === "failed" ? e.outcome.error : "unknown error"}`), retry("Retry"));
+        break;
+      case "outdated":
+        body.push(el("div", "hint", e && e.textHash !== hashText(d.text) ? "Outdated: the copy changed since it was analyzed." : "Outdated: the guidelines changed since it was analyzed."), retry("Analyze again"));
+        break;
+      case "low":
+        body.push(el("div", "hint", "A low-confidence suggestion is hidden. Turn on “Show low-confidence suggestions” in Settings to see it."));
+        break;
+      case "dismissed":
+        body.push(el("div", "hint", "You dismissed this suggestion."), btn("Show again", "btn btn-ghost btn-sm", () => setDecision(d.nodeId, "active")));
+        break;
+      case "used":
+        body.push(el("div", "hint", "This suggestion was used as the proposal."));
+        break;
+      case "suggestion": {
+        const o = (e as AiEntry).outcome;
+        if (o.kind !== "suggestion") break;
+        head.append(el("span", `ai-conf ${o.confidence}`, CONFIDENCE_LABEL[o.confidence]));
+        const text = el("div", "ai-text", o.suggestion);
+        const why = el("div", "ai-reason");
+        why.append(el("b", "", "Why: "), o.reason);
+        const refs = el("ul", "ai-refs");
+        refs.setAttribute("aria-label", "Guideline references");
+        for (const g of o.guidance) refs.append(el("li", "", g.section ? `${g.file} › ${g.section}` : g.file));
+        const acts = el("div", "btn-row");
+        const use = btn("Use suggestion", "btn btn-primary btn-sm", () => ctx.use(d, o.suggestion, (e as AiEntry).guidelineVersion));
+        use.disabled = ctx.readOnly();
+        acts.append(use, btn("Dismiss", "btn btn-ghost btn-sm", () => setDecision(d.nodeId, "dismissed")));
+        body.push(text, why, refs, acts, el("div", "hint", "A draft based on your content guidelines. Using it adds a Proposed change that still needs your approval; nothing changes in the design."));
+        break;
+      }
+    }
+    host.replaceChildren(head, ...body);
+  }
+
+  function block(d: DiscoveredText): HTMLElement {
+    const host = el("div", "ai-block");
+    host.id = "ai-block";
+    host.setAttribute("aria-live", "polite");
+    fillBlock(host, d);
+    return host;
+  }
+
+  function refreshBlock() {
+    const d = ctx.selected();
+    const host = document.getElementById("ai-block");
+    if (d && host) fillBlock(host, d);
+  }
+
+  function onData(m: Extract<SandboxToUi, { type: "AI_DATA" }>) {
+    entries.clear();
+    for (const e of m.entries) entries.set(e.nodeId, e);
+    meta = { guidelineVersion: m.guidelineVersion };
+    loaded = true;
+    ctx.changed([]);
+    renderBar();
+  }
+
+  return {
+    view, analyze, cancel, retryFailed, block, refreshBlock, renderBar, onData, setDecision,
+    entry: (nodeId: string) => entries.get(nodeId),
+    guidelineVersion: () => meta.guidelineVersion,
+    isLoaded: () => loaded,
+    isRunning: () => run !== null,
+    isAnalyzing: (nodeId: string) => analyzing.has(nodeId),
+    get aiOnly() { return aiOnly; },
+    setAiOnly,
+    clear: () => { run?.ctl.abort(); entries.clear(); meta = { guidelineVersion: null }; note = ""; ctx.send({ type: "AI_CLEAR" }); ctx.changed([]); renderBar(); },
+    counts: () => aiCounts(ctx.items(), entries, meta, showLow()),
+  };
+}

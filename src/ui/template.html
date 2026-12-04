@@ -52,11 +52,13 @@
             <div class="tools-pop filter-pop" id="filter-pop" role="group" aria-label="Filters" hidden>
               <label class="check"><input type="checkbox" id="recent-only"><span id="recent-label">Recently imported</span></label>
               <div class="hint" id="recent-hint"></div>
+              <label class="check"><input type="checkbox" id="ai-only"><span id="ai-only-label">AI suggestions</span></label>
               <label class="check"><input type="checkbox" id="skip-reviewed"><span>Skip approved</span></label>
               <button type="button" class="btn btn-ghost btn-sm" id="filter-reset">Reset status and import filters</button>
             </div>
             <button type="button" class="icon-btn" id="marker-refresh" aria-label="Refresh list" title="Refresh: re-scan this scope and realign canvas indicators">↻</button>
           </div>
+          <div id="ai-bar" class="ai-bar" aria-label="AI suggestions"></div>
           <div id="notes" class="notes"></div>
           <div class="summary" id="summary" aria-label="Review summary"></div>
           <div class="progress-row">
@@ -241,6 +243,24 @@
             <span class="hint" style="display:block">Show a colored dot beside each reviewed layer on the canvas while the plugin is open. They are removed when you close it and come back next time. The colors are explained on the Help page. Turning this off keeps all review records.</span>
           </span>
         </label>
+        <h3 class="h3" style="margin-top:20px">AI suggestions</h3>
+        <div class="hint">“Analyze with AI” sends the copy of the items you choose, plus layer type, component name and screen name, to a content review service. It never changes your design and never approves anything. Content Buddy stores no credentials for it.</div>
+        <label class="label" for="ai-endpoint" style="margin-top:10px">Service URL</label>
+        <input type="url" class="field" id="ai-endpoint" maxlength="300" placeholder="Leave empty to use the built-in test service" autocomplete="off" spellcheck="false">
+        <div class="hint">https only. The domain must also be allowed in the plugin manifest (networkAccess) before Figma will let the plugin call it.</div>
+        <div id="ai-mock-row">
+          <label class="label" for="ai-mock-mode" style="margin-top:10px">Test service behavior</label>
+          <select id="ai-mock-mode" class="field"></select>
+          <div class="hint">For trying the Review screens without a real service: normal answers, partial failures, a failing second request, or no answer at all.</div>
+        </div>
+        <label class="check" style="margin-top:12px">
+          <input type="checkbox" id="ai-show-low">
+          <span>Show low-confidence suggestions
+            <span class="hint" style="display:block">Off by default: weak or ambiguous matches stay hidden from the list, the detail view and the canvas.</span>
+          </span>
+        </label>
+        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear" style="margin-top:10px">Clear AI suggestions</button>
+        <div class="hint">Removes stored suggestions only. Review statuses and proposals are not touched.</div>
         <h3 class="h3" style="margin-top:20px">Backups</h3>
         <label class="check">
           <input type="checkbox" id="backup-after-import">

@@ -1,10 +1,11 @@
-import { NS, STAMP_KEY } from "../shared/config.ts";
+import { AI, NS, STAMP_KEY } from "../shared/config.ts";
+import { aiActive, type AiEntry, type AiMeta } from "../shared/aiState.ts";
 import { CLUSTER_PX, CLUSTER_RADIUS_PX, MARKER_PX, MARKER_PX_SELECTED, clusterPoints, levelZoom, zoomLevel, type Pt } from "../shared/cluster.ts";
 import { detectSync } from "../shared/ledger.ts";
 import { getApplicationState } from "../shared/status.ts";
 import {
-  CLUSTER_MIXED_HEX, MARKER_COLOR, MARKER_GROUP_NAME, MARKER_LABEL,
-  markerKind, markerShown, type MarkerFilter, type MarkerKind,
+  AI_MARKER, CLUSTER_MIXED_HEX, MARKER_COLOR, MARKER_GROUP_NAME, kindLabel,
+  markerKind, markerShown, type MarkerFilter, type MarkerKind, type PtKind,
 } from "../shared/markers.ts";
 import type { ReviewRecord } from "../shared/types.ts";
 import { loadLedger, readStamp } from "./store.ts";
@@ -32,6 +33,17 @@ let fontName: FontName | null = null;
 let fontLoading = false;
 /** Pages we have drawn on, so markers can be removed from every one of them when the plugin closes or the page changes. */
 const drawnPages = new Set<PageNode>();
+
+/** AI suggestions to draw (SPEC.md §21). Set by ai.ts; the next marker sync places them. */
+let aiEntries: AiEntry[] = [];
+let aiMeta: AiMeta = { guidelineVersion: null };
+let aiShowLow = false;
+export function setAiMarkers(list: AiEntry[], meta: AiMeta, showLow: boolean): void {
+  aiEntries = list.filter((e) => e.outcome.kind === "suggestion" && e.decision === "active");
+  aiMeta = meta;
+  aiShowLow = showLow;
+}
+const aiId = (nodeId: string): string => `ai:${nodeId}`;
 
 export function setMarkerConfig(c: { showMarkers: boolean; markerFilter: MarkerFilter; skipApproved?: boolean }): void {
   cfg = { enabled: c.showMarkers, filter: c.markerFilter, skipApproved: c.skipApproved ?? false };
@@ -101,12 +113,12 @@ function ensureContainer(page: PageNode): FrameNode {
 const setIf = <T extends object, K extends keyof T>(o: T, k: K, v: T[K]): void => { if (o[k] !== v) o[k] = v; };
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.01;
 
-function paint(kind: MarkerKind | "mixed"): { r: number; g: number; b: number } {
-  const c = kind === "mixed" ? CLUSTER_MIXED_HEX : MARKER_COLOR[kind];
+function paint(kind: PtKind | "mixed"): { r: number; g: number; b: number } {
+  const c = kind === "mixed" ? CLUSTER_MIXED_HEX : kind === "ai" ? AI_MARKER : MARKER_COLOR[kind];
   return { r: c.r, g: c.g, b: c.b };
 }
 
-function styleNode(n: SceneNode & { fills: readonly Paint[] | typeof figma.mixed; name: string }, kind: MarkerKind | "mixed", name: string): void {
+function styleNode(n: SceneNode & { fills: readonly Paint[] | typeof figma.mixed; name: string }, kind: PtKind | "mixed", name: string): void {
   if (n.getSharedPluginData(NS, KIND_KEY) !== kind) {
     n.fills = [{ type: "SOLID", color: paint(kind) }];
     n.setSharedPluginData(NS, KIND_KEY, kind);
@@ -114,23 +126,24 @@ function styleNode(n: SceneNode & { fills: readonly Paint[] | typeof figma.mixed
   if (n.name !== name) n.name = name;
 }
 
-function placeIndividual(m: EllipseNode, p: Pt & { title: string }, zq: number, selected: boolean, c: FrameNode): void {
+function placeIndividual(m: EllipseNode | RectangleNode, p: Pt & { title: string }, zq: number, selected: boolean, c: FrameNode): void {
   const size = (selected ? MARKER_PX_SELECTED : MARKER_PX) / zq;
   if (!near(m.width, size)) m.resize(size, size);
-  const x = p.x - c.x - size - 3 / zq, y = p.y - c.y;
+  if (m.type === "RECTANGLE" && !near(m.cornerRadius as number, size * 0.3)) m.cornerRadius = size * 0.3; // AI markers are rounded squares: a different shape as well as colour
+  const x = p.x - c.x - size - 3 / zq - (p.slot ?? 0) * (MARKER_PX + 4) / zq, y = p.y - c.y;
   if (!near(m.x, x)) m.x = x;
   if (!near(m.y, y)) m.y = y;
   const w = (selected ? 2.5 : 1.5) / zq;
   if (!near(m.strokeWeight as number, w)) m.strokeWeight = w;
 }
 
-function makeIndividual(rid: string, kind: MarkerKind, title: string): EllipseNode {
-  const m = figma.createEllipse();
+function makeIndividual(rid: string, kind: PtKind, title: string): EllipseNode | RectangleNode {
+  const m = kind === "ai" ? figma.createRectangle() : figma.createEllipse();
   m.resize(MARKER_PX, MARKER_PX);
   m.strokes = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
   m.strokeAlign = "OUTSIDE";
   m.setSharedPluginData(NS, MARKER_KEY, rid);
-  styleNode(m, kind, `CB · ${MARKER_LABEL[kind]} · ${title.slice(0, 32)}`);
+  styleNode(m, kind, `CB · ${kindLabel(kind)} · ${title.slice(0, 32)}`);
   return m;
 }
 
@@ -145,7 +158,7 @@ function ensureFont(): void {
   })().finally(() => { fontLoading = false; if (fontName) { lastSig = ""; try { renderNow(); } catch { /* page closed */ } } });
 }
 
-function styleCluster(f: FrameNode, key: string, kind: MarkerKind | "mixed", count: number, zq: number): void {
+function styleCluster(f: FrameNode, key: string, kind: PtKind | "mixed", count: number, zq: number): void {
   if (f.getSharedPluginData(NS, CLUSTER_KEY) !== key) f.setSharedPluginData(NS, CLUSTER_KEY, key);
   if (f.getSharedPluginData(NS, KIND_KEY) !== kind) {
     f.fills = [{ type: "SOLID", color: paint(kind) }];
@@ -214,8 +227,10 @@ function renderNow(force = false): void {
   if (!cfg.enabled || figma.editorType !== "figma") return;
   const level = zoomLevel(zoomNow());
   const zq = levelZoom(level);
-  const pts = [...points.values()].map((p) => (p.id === emphasized ? { ...p, pinned: true } : p));
-  const sig = `${level}|${emphasized ?? ""}|${pts.map((p) => `${p.id}:${p.kind}:${Math.round(p.x)}:${Math.round(p.y)}`).join(",")}|${fontName ? "f" : ""}`;
+  const emphAi = emphasizedNodeId ? aiId(emphasizedNodeId) : null;
+  const isEmph = (id: string): boolean => id === emphasized || id === emphAi;
+  const pts = [...points.values()].map((p) => (isEmph(p.id) ? { ...p, pinned: true } : p));
+  const sig = `${level}|${emphasized ?? ""}|${emphAi ?? ""}|${pts.map((p) => `${p.id}:${p.kind}:${p.slot ?? 0}:${Math.round(p.x)}:${Math.round(p.y)}`).join(",")}|${fontName ? "f" : ""}`;
   const existingContainer = findContainers(page)[0];
   if (!force && sig === lastSig && existingContainer && alive(existingContainer)) { renderedLevel = level; return; }
 
@@ -228,20 +243,24 @@ function renderNow(force = false): void {
 
   for (const cl of clusters) {
     try {
-      if (cl.members.length === 1) {
-        const p = points.get(cl.members[0]!.id)!;
-        const key = `m:${p.id}`;
-        wanted.add(key);
-        let m = existing.get(key) as EllipseNode | undefined;
-        if (!m || !alive(m)) { m = makeIndividual(p.id, p.kind, p.title); container.appendChild(m); existing.set(key, m); }
-        else styleNode(m, p.kind, `CB · ${MARKER_LABEL[p.kind]} · ${p.title.slice(0, 32)}`);
-        placeIndividual(m, p, zq, p.id === emphasized, container);
+      // A status marker and an AI marker of the same layer are one place, so they are never merged into a cluster of "two".
+      const layers = new Set(cl.members.map((x) => points.get(x.id)?.group ?? x.id));
+      if (layers.size === 1) {
+        for (const mem of cl.members) {
+          const p = points.get(mem.id)!;
+          const key = `m:${p.id}`;
+          wanted.add(key);
+          let m = existing.get(key) as EllipseNode | RectangleNode | undefined;
+          if (!m || !alive(m)) { m = makeIndividual(p.id, p.kind, p.title); container.appendChild(m); existing.set(key, m); }
+          else styleNode(m, p.kind, `CB · ${kindLabel(p.kind)} · ${p.title.slice(0, 32)}`);
+          placeIndividual(m, p, zq, isEmph(p.id), container);
+        }
       } else {
         const key = `c:${cl.key}`;
         wanted.add(key);
         let f = existing.get(key) as FrameNode | undefined;
         if (!f || !alive(f)) { f = makeCluster(); container.appendChild(f); existing.set(key, f); }
-        styleCluster(f, cl.key, cl.kind, cl.members.length, zq);
+        styleCluster(f, cl.key, cl.kind, layers.size, zq);
         const d = CLUSTER_PX / zq;
         const x = cl.x - container.x - d / 2, y = cl.y - container.y - d / 2;
         if (!near(f.x, x)) f.x = x;
@@ -370,14 +389,31 @@ async function syncOnce(): Promise<void> {
         const bb = node.absoluteBoundingBox;
         if (!kind) { if (kindOf(rec, node) !== null) filteredOut++; continue; }
         if (!bb || !isVisibleChain(node)) { unplaced++; continue; }
-        next.set(rid, { id: rid, x: bb.x, y: bb.y, kind, title: node.characters });
+        next.set(rid, { id: rid, group: node.id, x: bb.x, y: bb.y, kind, title: node.characters });
         if (kind === "attention") attention++;
       } catch (e) { console.warn("[ContentBuddy] marker skipped", rid, e); }
       if (++i % 40 === 0) await tick();
     }
+    // AI suggestions: their own markers beside (never instead of) the status marker of the same layer.
+    const statusNodes = new Set<string>();
+    for (const [rid, node] of chosen) if (next.has(rid)) statusNodes.add(node.id);
+    let aiShown = 0, j = 0;
+    for (const e of aiEntries) {
+      if (aiShown >= AI.maxMarkers) break;
+      try {
+        const node = await figma.getNodeByIdAsync(e.nodeId);
+        if (!node || node.removed || node.type !== "TEXT" || pageOf(node) !== page) continue;
+        if (!aiActive(e, node.characters, aiMeta, aiShowLow)) continue; // outdated, dismissed, used or low confidence: no marker
+        const bb = node.absoluteBoundingBox;
+        if (!bb || !isVisibleChain(node)) continue;
+        next.set(aiId(node.id), { id: aiId(node.id), group: node.id, x: bb.x, y: bb.y, kind: "ai", slot: statusNodes.has(node.id) ? 1 : 0, title: node.characters });
+        aiShown++;
+      } catch (err) { console.warn("[ContentBuddy] AI marker skipped", e.nodeId, err); }
+      if (++j % 40 === 0) await tick();
+    }
     points = next;
     renderNow(true);
-    post({ type: "MARKERS_STATE", enabled: true, filter: cfg.filter, shown: next.size, attention, filteredOut, unplaced, capped });
+    post({ type: "MARKERS_STATE", enabled: true, filter: cfg.filter, shown: next.size - aiShown, attention, ai: aiShown, filteredOut, unplaced, capped });
   } catch (e) {
     post({ type: "MARKERS_STATE", enabled: cfg.enabled, filter: cfg.filter, shown: 0, attention: 0, error: e instanceof Error ? e.message : "Could not update canvas markers." });
   }
@@ -392,7 +428,9 @@ export function updateMarker(rec: ReviewRecord, node: SceneNode | null): void {
     const kind = desiredKind(rec, node);
     const bb = node.absoluteBoundingBox;
     if (!kind || !bb || !isVisibleChain(node)) points.delete(rec.id);
-    else points.set(rec.id, { id: rec.id, x: bb.x, y: bb.y, kind, title: node.characters });
+    else points.set(rec.id, { id: rec.id, group: node.id, x: bb.x, y: bb.y, kind, title: node.characters });
+    const ai = points.get(aiId(node.id));
+    if (ai) ai.slot = kind && points.has(rec.id) ? 1 : 0; // keep the AI marker beside, not on top of, the status marker
     renderNow();
   } catch (e) {
     console.warn("[ContentBuddy] marker update failed", e);
@@ -421,7 +459,7 @@ export async function emphasizeMarker(nodeId: string | null): Promise<void> {
 }
 
 export type MarkerHit = { kind: "marker"; nodeId: string } | { kind: "cluster"; members: ClusterMember[] };
-export interface ClusterMember { recordId: string; nodeId: string; label: string; sub: string; marker: MarkerKind | null }
+export interface ClusterMember { recordId: string; nodeId: string; label: string; sub: string; marker: PtKind | null }
 
 /** If the canvas selection is exactly one of our markers or clusters, say which, and (for a cluster) who is inside. */
 export function markerSelection(): MarkerHit | null {
@@ -430,6 +468,7 @@ export function markerSelection(): MarkerHit | null {
   const n = sel[0]!;
   const ledger = loadLedger();
   const rid = n.getSharedPluginData(NS, MARKER_KEY);
+  if (rid.startsWith("ai:")) return { kind: "marker", nodeId: rid.slice(3) }; // an AI marker opens that layer's suggestion
   if (rid) {
     const nodeId = ledger.byId.get(rid)?.nodeId;
     return nodeId ? { kind: "marker", nodeId } : null;
@@ -438,9 +477,19 @@ export function markerSelection(): MarkerHit | null {
   if (!cl) return null;
   const members: ClusterMember[] = [];
   for (const id of cl.split(",")) {
+    if (id.startsWith("ai:")) {
+      const p = points.get(id);
+      if (!p) continue;
+      const same = members.find((x) => x.nodeId === id.slice(3));
+      if (same) same.sub = [same.sub, "AI suggestion"].filter(Boolean).join(" · "); // one row per layer
+      else members.push({ recordId: id, nodeId: id.slice(3), label: p.title, sub: "AI suggestion", marker: "ai" });
+      continue;
+    }
     const rec = ledger.byId.get(id);
     if (!rec) continue;
     const p = points.get(id);
+    const dup = members.find((x) => x.nodeId === rec.nodeId); // its AI marker came first in the id list
+    if (dup) { dup.recordId = id; dup.marker = p?.kind ?? null; dup.sub = [[rec.parentName, rec.locationPath[0]].filter(Boolean).join(" · "), "AI suggestion"].filter(Boolean).join(" · "); continue; }
     members.push({ recordId: id, nodeId: rec.nodeId, label: p?.title || rec.baselineCopy || rec.nodeName, sub: [rec.parentName, rec.locationPath[0]].filter(Boolean).join(" · "), marker: p?.kind ?? null });
   }
   return members.length ? { kind: "cluster", members } : null;

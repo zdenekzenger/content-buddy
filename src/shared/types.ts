@@ -1,5 +1,6 @@
 // Data model. See SPEC.md §3.
 
+import type { MockMode } from "./mockService.ts";
 import type { ReviewStatus, StatusFilter } from "./status.ts";
 export type { ReviewStatus } from "./status.ts";
 
@@ -38,6 +39,8 @@ export interface ReviewRecord {
   /** Import provenance, separate from the review status: which CSV import last wrote this record (SPEC.md §20). */
   /** Earlier editable states (newest last, capped), so an export made at an older revision can be compared against what it held. */
   revHistory?: { rev: string; proposedCopy: string; status: string; notes: string }[];
+  /** Where the current proposal came from, when it was an AI suggestion a person chose to use. Cleared when the proposal changes any other way. */
+  proposalSource?: ProposalSource;
   importBatchId?: string | null;
   importedAt?: string | null;
   /** 1-based CSV line the change came from. */
@@ -47,6 +50,13 @@ export interface ReviewRecord {
   reviewer: string;
   createdAt: string; // ISO
   updatedAt: string; // ISO — plugin-tracked; Figma has no node modified time
+}
+
+export interface ProposalSource {
+  kind: "ai";
+  acceptedBy: string;
+  at: string;
+  guidelineVersion: string | null;
 }
 
 /** One text layer found by a scan. Not persisted. */
@@ -111,6 +121,12 @@ export interface Settings {
   backupAfterImport: boolean;
   /** Best effort: try to download a CSV backup when the plugin window unloads. Off by default. */
   backupOnClose: boolean;
+  /** Content review service URL. Empty = the built-in test service. No credentials are ever stored here. */
+  aiEndpoint: string;
+  /** Behaviour of the built-in test service (only used when aiEndpoint is empty). */
+  aiMockMode: MockMode;
+  /** Show suggestions the service marked low confidence. Off by default. */
+  aiShowLow: boolean;
 }
 
 /** Per-user position and view state, restored when the plugin reopens. */
@@ -126,6 +142,8 @@ export interface RecordPatch {
   proposedCopy?: string;
   status?: ReviewStatus;
   notes?: string;
+  /** Set only by "Use suggestion": the proposal text came from an AI suggestion. */
+  aiSource?: { guidelineVersion: string | null };
 }
 
 export type ConflictAction = "keep_proposal" | "keep_design" | "dismiss";

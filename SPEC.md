@@ -56,6 +56,10 @@ Conflict example: baseline "Submit request", proposed "Send request", design now
 | `APPLY_RESULTS` | sandbox → UI | mode, results[] | Outcome per layer (applied / skipped / failed) with reasons and notes |
 | `SAVE_UI_STATE` | UI → sandbox | lastNodeId, scope, skipReviewed | Persist position and view state |
 | `UI_STATE` | sandbox → UI | same | Restore on open |
+| `AI_GET` / `AI_DATA` | UI → sandbox / sandbox → UI | — / `{entries, guidelineVersion}` | Load stored AI results (§21) |
+| `AI_SAVE` | UI → sandbox | `{entries, guidelineVersion}` | Upsert results; persisted in chunks; AI markers resync |
+| `AI_SET` | UI → sandbox | `{nodeId, decision}` | active / dismissed / used |
+| `AI_CLEAR` | UI → sandbox | — | Delete stored AI results (replies `AI_DATA`) |
 | `GET_SETTINGS` / `SAVE_SETTINGS` | UI → sandbox | settings | Per-user settings in clientStorage |
 | `SETTINGS` | sandbox → UI | reviewerName, includeInstanceText | Current settings |
 | `RECORD_SAVED` | sandbox → UI | item | Updated item with record |
@@ -321,3 +325,20 @@ Other caps: canvas markers 3,000 (reported), apply batch 500, file health check 
 - Import completion offers **Show imported changes** (Review list, Recently imported on, filters reset, first record selected). "Skip approved" still hides approved items; the progress text reports how many.
 - Preview row selection sends `ZOOM_TO_NODE {zoom:false, reveal:true}`; **Locate layer**/Enter sends `ZOOM_TO_NODE {nodeId}`.
 - `planImport(table, items, {retarget})`: unmatched rows carry `unmatched {fileId,text}`; a user-chosen layer sets `retargeted` and skips the revision check. Candidates are scanned layers whose text equals the file text (max 20).
+
+## 21. AI suggestions (0.18.0)
+**Principle.** AI suggestions are drafts. They never change a review status, never approve, never apply. The only bridge is the person pressing **Use suggestion**, which goes through the normal `SAVE_RECORD` path (status follows the proposal: Proposed) with `aiSource` set so the record keeps `proposalSource {kind:"ai", acceptedBy, at, guidelineVersion}`. `applyPatch` clears `proposalSource` whenever the proposal changes without `aiSource` and when it is emptied.
+
+**Contract.** `docs/CONTENT-REVIEW-SERVICE.md`, validated by `shared/aiContract.ts` (`parseResponse` never throws; every requested item ends with `suggestion | none | failed`). Providers implement `ReviewProvider.review(request, signal)`: the built-in test service (`shared/mockService.ts`, modes normal / mixed / batch_error / timeout) or an HTTPS endpoint (`ui/ai.ts#httpProvider`: POST JSON, no credentials, no auth header). Nothing outside those two places knows which one is in use.
+
+**State.** `AiEntry {nodeId, textHash, cacheKey, guidelineVersion, at, outcome, decision}`; `aiView()` derives what is shown: none, suggestion, no_suggestion, failed, outdated, dismissed, used, low. Precedence: failed > used > outdated (copy hash or guideline version differs) > none > dismissed > low (confidence low and Settings.aiShowLow off) > suggestion. Review status is never an input.
+
+**Run.** `planRun` (cache hits, borrowing from another layer with identical copy + context, in-run de-duplication, empty copy skipped; failed entries never cached; `force` ignores the cache) → `runAnalysis` (batches of `AI.batchSize` = 25, `AI.concurrency` = 2, `AI.timeoutMs` = 30 s per batch, cancel via AbortSignal; a batch that throws, times out or is malformed fails only its own items; results are reported per batch so cancel keeps them). Each batch is saved with `AI_SAVE` as it arrives.
+
+**Storage.** Document root plugin data: `a:0…a:n` (JSON arrays of entries, ≤ 40,000 characters each, only changed chunks rewritten; at most 3,000 entries, evicting oldest non-open first) and `a:meta` (`{guidelineVersion}`), flushed after 500 ms and on close. Damaged chunks lose their entries only. Never touches `r:` keys.
+
+**Canvas.** Points of kind `"ai"` (id `ai:<nodeId>`, `group` = layer id) are added by `markers.ts#syncOnce` for active suggestions whose copy still matches; teal rounded squares; `slot` 1 puts one next to the status marker of the same layer; points of one layer are never merged into a cluster and clusters count layers; clicking an AI marker selects the layer (`MARKER_SELECTED`), cluster popups list one row per layer.
+
+**UI.** `#ai-bar` (Analyze with AI, scope list/selected item, progress, Cancel, chips, Retry failed, note), `#ai-block` in the detail view (state-specific copy and actions), row tag, `AI suggestions (n)` filter (independent of the status filter; `inList` = status rule AND AI rule), Settings → AI suggestions (Service URL, test behavior, show low confidence, Clear).
+
+**Verified:** build and typecheck; headless tests (`tests/ai.test.ts`, `tests/ai.sandbox.test.ts`: contract validation, every mock response kind, batching, partial failure, timeout, cancel, cache planning, storage round trip, eviction, markers, clustering, provenance); the UI in a browser harness with a faked sandbox (list tag, detail block, Use suggestion, mixed and timeout/cancel states). **Not verified in Figma:** canvas markers and clustering with real nodes, plugin-data limits at several thousand suggestions, and any real service (CORS from the plugin iframe, latency, the manifest domain).

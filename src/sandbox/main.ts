@@ -1,5 +1,6 @@
 import { SCAN, UI, VERSION } from "../shared/config.ts";
 import type { UiToSandbox } from "../shared/messages.ts";
+import { aiSettingsChanged, clearAi, flushAi, saveAi, sendAi, setAiDecision } from "./ai.ts";
 import { runApply } from "./apply.ts";
 import { forgetRecord, keepStamp, relink, runHealthCheck, selectNodes } from "./health.ts";
 import { openHistoryPage, sendHistory } from "./history.ts";
@@ -58,7 +59,7 @@ figma.on("currentpagechange", () => {
 });
 
 // Markers are only on the canvas while the plugin runs: remove them when it closes (must be synchronous).
-figma.on("close", () => { cleanupMarkers(); });
+figma.on("close", () => { flushAi(); cleanupMarkers(); });
 
 let ownedSelected = false;
 let canvasTimer: ReturnType<typeof setTimeout> | undefined;
@@ -116,6 +117,18 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
       case "IMPORT_RECORDS":
         await importRecords(msg.rows, msg.batch);
         break;
+      case "AI_GET":
+        sendAi();
+        break;
+      case "AI_SAVE":
+        saveAi(msg.entries, msg.guidelineVersion);
+        break;
+      case "AI_SET":
+        setAiDecision(msg.nodeId, msg.decision);
+        break;
+      case "AI_CLEAR":
+        clearAi();
+        break;
       case "HEALTH_CHECK":
         await runHealthCheck();
         break;
@@ -161,6 +174,7 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
         const saved = await saveSettings(msg.settings);
         setMarkerConfig(saved);
         post({ type: "SETTINGS", settings: saved });
+        aiSettingsChanged();
         await syncMarkers();
         break;
       }
@@ -201,7 +215,7 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
     console.error("[ContentBuddy]", e);
     // Writes can fail for view-only users; say so plainly instead of a raw API error.
     const raw = e instanceof Error ? e.message : String(e);
-    const writes = msg.type === "SAVE_RECORD" || msg.type === "RESOLVE_CONFLICT" || msg.type === "APPLY" || msg.type === "APPLY_BATCH" || msg.type === "REVERT" || msg.type === "IMPORT_RECORDS" || msg.type === "RELINK" || msg.type === "KEEP_STAMP" || msg.type === "FORGET_RECORD";
+    const writes = msg.type === "SAVE_RECORD" || msg.type === "RESOLVE_CONFLICT" || msg.type === "APPLY" || msg.type === "APPLY_BATCH" || msg.type === "REVERT" || msg.type === "IMPORT_RECORDS" || msg.type === "RELINK" || msg.type === "KEEP_STAMP" || msg.type === "FORGET_RECORD" || msg.type === "AI_SAVE" || msg.type === "AI_SET" || msg.type === "AI_CLEAR";
     const message = writes ? `Could not complete that change. You may not have edit access to this file. (${raw})` : raw;
     post({ type: "ERROR", context: msg.type, message });
   }

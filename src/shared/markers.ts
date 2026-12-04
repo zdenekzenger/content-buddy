@@ -45,6 +45,12 @@ export function markerShown(kind: MarkerKind | null, f: MarkerFilter, skipApprov
   return kind !== null && isVisible(kind, f, skipApproved);
 }
 
+/** AI suggestion markers are their own kind: a different colour and shape from the status dots, never a status. */
+export type PtKind = MarkerKind | "ai";
+export const AI_MARKER = { r: 0.051, g: 0.576, b: 0.529, hex: "#0D9388" };
+export const AI_MARKER_LABEL = "AI suggestion";
+export const kindLabel = (k: PtKind): string => (k === "ai" ? AI_MARKER_LABEL : MARKER_LABEL[k]);
+
 export const MARKER_GROUP_NAME = "Content Buddy markers";
 /** Cluster node colour when its members have different kinds. */
 export const CLUSTER_MIXED_HEX = { r: 0.216, g: 0.255, b: 0.318, hex: "#374151" };

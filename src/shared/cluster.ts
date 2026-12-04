@@ -1,4 +1,4 @@
-import type { MarkerKind } from "./markers.ts";
+import type { PtKind } from "./markers.ts";
 
 // Zoom-responsive marker layout (SPEC.md §15). Pure functions: no Figma API, fully testable.
 
@@ -16,10 +16,10 @@ export const ZOOM_MAX = 64;
 export const zoomLevel = (zoom: number): number => Math.round(Math.log(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom))) / Math.log(ZOOM_STEP));
 export const levelZoom = (level: number): number => Math.pow(ZOOM_STEP, level);
 
-export interface Pt { id: string; x: number; y: number; kind: MarkerKind; /** never merged into a cluster (the item selected in the plugin) */ pinned?: boolean }
-export interface Cluster { key: string; x: number; y: number; members: Pt[]; kind: MarkerKind | "mixed" }
+export interface Pt { id: string; x: number; y: number; kind: PtKind; /** the layer this marker is for: a status marker and an AI marker of one layer count once */ group?: string; /** place beside a status marker on the same layer (0 = normal, 1 = one slot further left) */ slot?: number; /** never merged into a cluster (the item selected in the plugin) */ pinned?: boolean }
+export interface Cluster { key: string; x: number; y: number; members: Pt[]; kind: PtKind | "mixed" }
 
-export function clusterKind(members: readonly Pt[]): MarkerKind | "mixed" {
+export function clusterKind(members: readonly Pt[]): PtKind | "mixed" {
   const first = members[0]?.kind;
   if (!first) return "mixed";
   return members.every((m) => m.kind === first) ? first : "mixed";

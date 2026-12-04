@@ -1,6 +1,10 @@
 import { UI } from "../shared/config.ts";
 import type { HistoryEntry } from "../shared/history.ts";
 import { MARKER_COLOR, MARKER_KINDS, MARKER_LABEL, MARKER_MEANING, type MarkerFilter } from "../shared/markers.ts";
+import { initAi } from "./ai.ts";
+import { MOCK_MODES, MOCK_MODE_LABEL, sanitizeMockMode } from "../shared/mockService.ts";
+import { sanitizeEndpoint } from "../shared/aiConfig.ts";
+import { AI_MARKER, AI_MARKER_LABEL, kindLabel } from "../shared/markers.ts";
 import { initHealth } from "./health.ts";
 import { initIo } from "./io.ts";
 import { clampSplit, SPLIT } from "../shared/layout.ts";
@@ -43,7 +47,7 @@ let hasScanned = false;
 let selectionCount = 0;
 let selectionNames: string[] = [];
 let readOnly = false;
-let settings: Settings = { reviewerName: "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false };
+let settings: Settings = { reviewerName: "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false, aiEndpoint: "", aiMockMode: "normal", aiShowLow: false };
 let uiState: UiState = { lastNodeId: null, scope: "auto", colSplit: SPLIT.default };
 let gotContext = false, gotSettings = false, gotUiState = false, autoScanned = false;
 let scanning = false;
@@ -66,6 +70,44 @@ let batchResults: ApplyResult[] = [];
 const undo = new UndoStack<{ nodeId: string; prev: RecordPatch }>(UNDO_LIMIT);
 /** Last values we sent per node, so undo snapshots stay right even before the save round-trip returns. */
 const shadow = new Map<string, Shadow>();
+
+/** AI suggestions: separate state from review statuses. "Use suggestion" is the only bridge, and it goes through the normal save path. */
+const ai = initAi({
+  items: () => items,
+  inList: () => visible,
+  selected: () => selectedItem(),
+  settings: () => settings,
+  readOnly: () => readOnly,
+  send: (m) => send(m),
+  toast: (m) => toast(m),
+  changed: (ids) => onAiChanged(ids),
+  use: (d, text, gv) => useAiSuggestion(d, text, gv),
+  filterToggled: () => { const before = visible; renderChips(); renderList(); reconcileSelection(before); markSelected(); },
+});
+
+function onAiChanged(ids: string[]) {
+  const all = ids.length === 0;
+  for (const id of all ? [...rowEls.keys()] : ids) {
+    const d = items.find((x) => x.nodeId === id);
+    const b = rowEls.get(id);
+    if (d && b) fillRow(b, d);
+  }
+  if (ai.aiOnly && view === "list" && !$("list-wrap").hidden) { const before = visible; renderList(); reconcileSelection(before); markSelected(); }
+  if (all || (selectedId && ids.includes(selectedId))) ai.refreshBlock();
+  ai.renderBar();
+}
+
+/** The bridge from AI to review: the suggestion becomes the proposal (status Proposed). It is never approved or applied from here. */
+function useAiSuggestion(d: DiscoveredText, text: string, gv: string | null) {
+  if (readOnly || d.nodeId !== selectedId) return;
+  const ta = document.getElementById("proposed") as HTMLTextAreaElement | null;
+  const had = (shadow.get(d.nodeId)?.proposedCopy ?? d.record?.proposedCopy ?? "") !== "";
+  queueSave({ proposedCopy: normalizeProposal(text, d.text, isAppliedItem(d)), aiSource: { guidelineVersion: gv } }, true);
+  if (ta) ta.value = text;
+  ai.setDecision(d.nodeId, "used");
+  refreshDerived();
+  toast(had ? "Suggestion replaced your proposal. Ctrl/⌘ Z undoes it." : "Added as a proposal. Review and approve it when ready.");
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -353,7 +395,12 @@ const rowId = (nodeId: string) => "opt-" + nodeId.replace(/[^\w-]/g, "_");
 function fillRow(btn: HTMLElement, d: DiscoveredText) {
   const st = displayState(d);
   const top = el("span", "top");
-  top.append(el("span", "ctext", d.text === "" ? "(empty)" : d.text.replace(/\s*\n\s*/g, " ↵ ")), el("span", `pill ${st}`, DISPLAY_LABEL[st])); 
+  top.append(el("span", "ctext", d.text === "" ? "(empty)" : d.text.replace(/\s*\n\s*/g, " ↵ ")));
+  const av = ai.isAnalyzing(d.nodeId) ? "analyzing" : ai.view(d);
+  if (av === "suggestion") { const t = el("span", "ai-tag", "✦ AI"); t.title = "Has an AI suggestion"; top.append(t); }
+  else if (av === "analyzing") { const t = el("span", "ai-tag busy", "…"); t.title = "Analyzing"; top.append(t); }
+  else if (av === "failed") { const t = el("span", "ai-tag warn", "AI ✕"); t.title = "AI analysis failed"; top.append(t); }
+  top.append(el("span", `pill ${st}`, DISPLAY_LABEL[st]));
   btn.replaceChildren(top, el("span", "cloc", `${d.parentName} / ${d.nodeName}`));
 }
 
@@ -390,7 +437,7 @@ function renderChips() {
   const opt = (label: string, v: string) => { const o = el("option", "", label); o.value = v; return o; };
   ss.replaceChildren(opt(`All screens (${byScreen.length})`, "all"), ...byScreen.map((g) => opt(`${g.name} (${g.items.length})`, g.key)));
   ss.value = screenFilter;
-  const active = filter !== "all" || recentOnly;
+  const active = filter !== "all" || recentOnly || ai.aiOnly;
   $("filter-dot").hidden = !active;
   $("filter-btn").title = active ? "Filters (active)" : "Filters";
   $("filter-btn").setAttribute("aria-label", active ? "Filters, one is active" : "Filters");
@@ -519,7 +566,7 @@ function canvasItems(loaded: DiscoveredText[], page: string) {
   focusCanvas(ids);
 }
 
-interface ClusterMember { recordId: string; nodeId: string; label: string; sub: string; marker: keyof typeof MARKER_LABEL | null }
+interface ClusterMember { recordId: string; nodeId: string; label: string; sub: string; marker: keyof typeof MARKER_LABEL | "ai" | null }
 function closeClusterPop() { $("cluster-pop").hidden = true; }
 
 /** A cluster was clicked: list the records inside so one can be opened without zooming. */
@@ -537,7 +584,7 @@ function showClusterPop(members: ClusterMember[]) {
     const b = el("button", "cp-item");
     b.type = "button";
     const st = mem.marker ?? "proposed";
-    b.append(el("span", "cp-txt", mem.label || "(empty)"), el("span", `pill ${st}`, MARKER_LABEL[st]));
+    b.append(el("span", "cp-txt", mem.label || "(empty)"), el("span", `pill ${st}`, kindLabel(st)));
     if (mem.sub) b.append(el("span", "cp-sub", mem.sub));
     b.addEventListener("click", () => { closeClusterPop(); openFromCanvas(mem.nodeId); send({ type: "ZOOM_TO_NODE", nodeId: mem.nodeId, zoom: false }); });
     li.append(b);
@@ -570,6 +617,7 @@ function updateProgress() {
   ab.textContent = `Apply approved (${eligible})`;
   ab.disabled = readOnly || applying || eligible === 0;
   renderChips();
+  ai.renderBar();
 }
 
 /* ───────────── screen groups ───────────── */
@@ -683,7 +731,7 @@ function armMore(token: number) {
 
 /** The one list rule: search, screen, status filter and Skip approved (the canvas uses the same status rule). */
 const inList = (d: DiscoveredText): boolean =>
-  (!recentOnly || isRecent(d)) && itemVisible(d, filter, settings.skipApproved) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter);
+  (!recentOnly || isRecent(d)) && (!ai.aiOnly || ai.view(d) === "suggestion") && itemVisible(d, filter, settings.skipApproved) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter);
 
 function setSkipApproved(on: boolean) {
   const before = visible;
@@ -987,6 +1035,7 @@ function renderEditor(d: DiscoveredText | undefined) {
   body.append(conflictBox);
 
   body.append(field("Original copy", readonlyBox(r?.originalCopy ?? d.text)));
+  body.append(ai.block(d));
 
   const proposed = el("textarea", "field");
   proposed.id = "proposed";
@@ -1111,9 +1160,10 @@ function refreshDerived() {
 
 /** Application and issues, plus a quiet provenance note when the record came from a CSV import. */
 function factsText(r: ReviewRecord | undefined): string {
+  const src = r?.proposalSource ? ` · Proposal source: AI suggestion, accepted by ${r.proposalSource.acceptedBy || "a reviewer"}` : "";
   const base = r ? `Application: ${APPLICATION_LABEL[getApplicationState(r)]} · Issues: ${ISSUE_LABEL[getIssueState(r, { sync: r.syncState })]}` : "Application: Not applied · Issues: None";
   const at = r?.importedAt ? new Date(r.importedAt) : null;
-  return at && !Number.isNaN(at.getTime()) ? `${base} · Imported ${at.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : base;
+  return (at && !Number.isNaN(at.getTime()) ? `${base} · Imported ${at.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : base) + src;
 }
 
 function syncStatusSelect(d: DiscoveredText) {
@@ -1255,6 +1305,10 @@ function openSettings() {
   $<HTMLInputElement>("show-markers").checked = settings.showMarkers;
   $<HTMLInputElement>("backup-after-import").checked = settings.backupAfterImport;
   $<HTMLInputElement>("backup-on-close").checked = settings.backupOnClose;
+  $<HTMLInputElement>("ai-endpoint").value = settings.aiEndpoint;
+  $<HTMLSelectElement>("ai-mock-mode").value = settings.aiMockMode;
+  $<HTMLInputElement>("ai-show-low").checked = settings.aiShowLow;
+  $("ai-mock-row").hidden = settings.aiEndpoint !== "";
   $("settings-msg").textContent = "";
   show("settings");
 }
@@ -1478,6 +1532,7 @@ function onMessage(m: SandboxToUi) {
       readOnly = m.readOnly;
       version = m.version;
       showVersion();
+      send({ type: "AI_GET" });
       $("readonly-note").hidden = !m.readOnly;
       refreshControls();
       if (!hasScanned) showStart();
@@ -1583,12 +1638,16 @@ function onMessage(m: SandboxToUi) {
       historyPage = m.currentPage;
       renderOverview();
       break;
+    case "AI_DATA":
+      ai.onData(m);
+      break;
     case "MARKERS_STATE":
       $("marker-msg").textContent = m.error
         ? `Indicators could not be updated: ${m.error}`
         : !m.enabled ? "" : [
           m.shown === 0 ? "No indicators on this page yet." : `${m.shown} indicator${m.shown === 1 ? "" : "s"} on this page${m.attention ? ` · ${m.attention} need attention` : ""}`,
           m.filteredOut ? `${m.filteredOut} hidden by the “${FILTER_DEFS.find(([f]) => f === m.filter)?.[1] ?? m.filter}” filter or Skip approved (choose All items and turn Skip approved off to show every status)` : "",
+          m.ai ? `${m.ai} AI suggestion marker${m.ai === 1 ? "" : "s"}` : "",
           m.unplaced ? `${m.unplaced} on hidden layers` : "",
           m.capped ? `${m.capped.toLocaleString()} more reviewed layers have no indicator (canvas limit reached; use filters or Skip approved)` : "",
         ].filter(Boolean).join(" · ");
@@ -1679,6 +1738,7 @@ function onMessage(m: SandboxToUi) {
       document.getElementById("save-indicator")?.replaceChildren("This layer no longer exists, so nothing was saved.");
       break;
     case "ERROR":
+      if (m.context?.startsWith("AI_")) { toast(m.message); break; } // AI storage problems never disturb the review screen
       endScan();
       if (applying) {
         applying = false;
@@ -1769,7 +1829,8 @@ $("filter-btn").addEventListener("click", (e) => { e.stopPropagation(); filterPo
 document.addEventListener("click", (e) => { if (!$("filter-pop").hidden && !(e.target as Element).closest("#filter-pop")) filterPop(false); });
 $("filter-pop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); filterPop(false); $("filter-btn").focus(); } });
 $<HTMLInputElement>("recent-only").addEventListener("change", (e) => setRecentOnly((e.target as HTMLInputElement).checked));
-$("filter-reset").addEventListener("click", () => { recentOnly = false; if (filter !== "all") setFilter("all"); else { renderChips(); renderList(); } markSelected(); });
+$<HTMLInputElement>("ai-only").addEventListener("change", (e) => ai.setAiOnly((e.target as HTMLInputElement).checked));
+$("filter-reset").addEventListener("click", () => { recentOnly = false; if (ai.aiOnly) ai.setAiOnly(false); if (filter !== "all") setFilter("all"); else { renderChips(); renderList(); } markSelected(); });
 $("marker-legend").replaceChildren(...MARKER_KINDS.map((k) => {
   const s = el("span");
   const dot = el("i");
@@ -1777,6 +1838,14 @@ $("marker-legend").replaceChildren(...MARKER_KINDS.map((k) => {
   s.append(dot, `${MARKER_LABEL[k]} — ${MARKER_MEANING[k]}`);
   return s;
 }));
+{
+  const s = el("span");
+  const dot = el("i");
+  dot.style.background = AI_MARKER.hex;
+  dot.style.borderRadius = "3px"; // the canvas marker is a rounded square, unlike the round status dots
+  s.append(dot, `${AI_MARKER_LABEL} — a draft from the content review service; not a status`);
+  $("marker-legend").append(s);
+}
 // One color source: the pills in the list use the same hues as the canvas dots and the legend.
 for (const k of MARKER_KINDS) document.documentElement.style.setProperty(`--mk-${k}`, MARKER_COLOR[k].hex);
 $("health-check").addEventListener("click", () => { $("health-sub").textContent = "Checking…"; send({ type: "HEALTH_CHECK" }); });
@@ -1804,8 +1873,14 @@ $("save-settings").addEventListener("click", () =>
       showMarkers: $<HTMLInputElement>("show-markers").checked,
       backupAfterImport: $<HTMLInputElement>("backup-after-import").checked,
       backupOnClose: $<HTMLInputElement>("backup-on-close").checked,
+      aiEndpoint: sanitizeEndpoint($<HTMLInputElement>("ai-endpoint").value),
+      aiMockMode: sanitizeMockMode($<HTMLSelectElement>("ai-mock-mode").value),
+      aiShowLow: $<HTMLInputElement>("ai-show-low").checked,
     },
   }));
+$<HTMLSelectElement>("ai-mock-mode").replaceChildren(...MOCK_MODES.map((m) => { const o = el("option", "", MOCK_MODE_LABEL[m]); o.value = m; return o; }));
+$<HTMLInputElement>("ai-endpoint").addEventListener("input", (e) => { $("ai-mock-row").hidden = (e.target as HTMLInputElement).value.trim() !== ""; });
+$("ai-clear").addEventListener("click", () => { ai.cancel(); ai.clear(); toast("AI suggestions cleared. Review statuses are unchanged."); });
 $<HTMLInputElement>("search").addEventListener("input", (e) => { query = (e.target as HTMLInputElement).value.trim(); renderList(); markSelected(); });
 $<HTMLInputElement>("skip-reviewed").addEventListener("change", (e) => setSkipApproved((e.target as HTMLInputElement).checked));
 document.addEventListener("keydown", onKeyDown, true); // capture: run before any control handles the key

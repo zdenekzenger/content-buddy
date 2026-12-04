@@ -1,5 +1,5 @@
 // Tunables live here, not as scattered literals.
-export const VERSION = "0.17.0";
+export const VERSION = "0.18.0";
 
 /** Namespace for shared plugin data (document ledger + node stamps). */
 export const NS = "contentbuddy";
@@ -50,3 +50,18 @@ export const APPLY = {
   lengthWarnRatio: 1.3,
   yieldEvery: 10,
 } as const;
+
+export const AI = {
+  /** Items per request to the content review service (the contract suggests 20-40). */
+  batchSize: 25,
+  /** Requests in flight at once. */
+  concurrency: 2,
+  /** A service that has not answered by now is reported as failed. */
+  timeoutMs: 30_000,
+  /** Canvas markers drawn for AI suggestions on one page. */
+  maxMarkers: 1000,
+} as const;
+
+/** Document keys for stored AI results: chunked `a:<n>` plus `a:meta`. Separate from review records (`r:`). */
+export const AI_CHUNK_PREFIX = "a:";
+export const AI_META_KEY = "a:meta";
