@@ -1,4 +1,4 @@
-export const sanitizeSource = (v: unknown): "service" | "rules" => (v === "rules" ? "rules" : "service");
+export const sanitizeSource = (v: unknown): "service" | "rules" | "both" => (v === "rules" || v === "both" ? v : "service");
 
 /** An endpoint must be an https URL without credentials in it. Anything else is stored as "" (use the built-in test service). */
 export function sanitizeEndpoint(v: unknown): string {

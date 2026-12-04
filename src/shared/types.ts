@@ -132,7 +132,8 @@ export interface Settings {
   guidanceSource: GuidanceSource;
 }
 
-export type GuidanceSource = "service" | "rules";
+/** "both": local rules first, then the content review service for items no rule covers. */
+export type GuidanceSource = "service" | "rules" | "both";
 
 /** Per-user position and view state, restored when the plugin reopens. */
 export interface UiState {

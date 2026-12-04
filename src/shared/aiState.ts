@@ -106,6 +106,23 @@ export function planRun(list: readonly DiscoveredText[], entries: ReadonlyMap<st
   return plan;
 }
 
+/**
+ * Valid results of the content review service, by cache key: the answers an "both" run may reuse instead of asking
+ * again. Failed results and results of local rules are never in it.
+ */
+export function serviceCache(entries: ReadonlyMap<string, AiEntry>, meta: AiMeta): Map<string, AiEntry> {
+  const out = new Map<string, AiEntry>();
+  for (const e of entries.values()) {
+    if (e.source === "rules" || e.outcome.kind === "failed") continue;
+    if (meta.guidelineVersion !== null && e.guidelineVersion !== meta.guidelineVersion) continue;
+    out.set(e.cacheKey, e);
+  }
+  return out;
+}
+
+/** A new result may replace what is stored for an item, except a suggestion the person already used. */
+export const canReplace = (existing: AiEntry | undefined): boolean => !existing || existing.decision !== "used";
+
 export function makeEntry(d: DiscoveredText, outcome: AiOutcome, guidelineVersion: string | null, now: string, source?: "rules"): AiEntry {
   return { nodeId: d.nodeId, textHash: hashText(d.text), cacheKey: cacheKey(toReviewItem(d), guidelineVersion), guidelineVersion, at: now, outcome, decision: "active", ...(source ? { source } : {}) };
 }

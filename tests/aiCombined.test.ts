@@ -86,3 +86,38 @@ test("many items are batched for the service by the normal batch size, rules see
   assert.equal(s.sentToService, 60);
   assert.deepEqual(svc.asked.map((a) => a.length).sort((a, b) => b - a), [25, 25, 10]);
 });
+
+import { canReplace, makeEntry, serviceCache, type AiEntry } from "../src/shared/aiState.ts";
+import { cacheKey, toReviewItem } from "../src/shared/aiContract.ts";
+
+const dtx = (nodeId: string, text: string) => ({ nodeId, text, nodeName: "Label", screenId: "s", screenName: "s", screenContext: "", parentName: "c", pageName: "P", locationPath: [], location: "P", flags: { hidden: false, locked: false, insideInstance: false, missingFont: false, mixedFonts: false, boundToVariable: false } });
+const SUG = { kind: "suggestion" as const, suggestion: "Hi", reason: "r", guidance: [{ file: "a.md" }], confidence: "high" as const };
+
+test("a valid earlier service answer is reused for an unmatched item without a request", async () => {
+  const svc = spy(), c = collect();
+  const cached = new Map([["2", { outcome: { kind: "none" as const }, guidelineVersion: "svc-1" }]]);
+  const s = await runCombined(rulesProvider(set), svc.provider, [it("1", "Log in"), it("2", "Save"), it("3", "Cancel")], { ...opts(), cached: (i) => cached.get(i.id), onBatch: c.onBatch });
+  assert.deepEqual(svc.asked, [["3"]]);
+  assert.deepEqual(c.got.map((g) => `${g.source}:${g.id}:${g.kind}`), ["rules:1:suggestion", "service:2:none", "service:3:suggestion"]);
+  assert.deepEqual([s.reusedFromService, s.sentToService], [1, 1]);
+});
+
+test("serviceCache holds valid service answers only: not rule results, not failures, not another version", () => {
+  const meta = { guidelineVersion: "svc-1" };
+  const e = (id: string, o: AiEntry["outcome"], gv: string | null, src?: "rules") => makeEntry(dtx(id, `Copy ${id}`), o, gv, "t", src);
+  const m = new Map<string, AiEntry>([
+    ["1", e("1", SUG, "svc-1")], ["2", e("2", SUG, "rules-1", "rules")], ["3", e("3", { kind: "failed", error: "x" }, "svc-1")],
+    ["4", e("4", SUG, "svc-0")], ["5", e("5", { kind: "none" }, "svc-1")],
+  ]);
+  assert.deepEqual([...serviceCache(m, meta).values()].map((x) => x.nodeId).sort(), ["1", "5"]);
+  assert.equal(serviceCache(m, { guidelineVersion: null }).size, 3); // no version known: every non-failed service answer counts (1, 4, 5)
+  assert.ok(serviceCache(m, meta).has(cacheKey(toReviewItem(dtx("1", "Copy 1")), "svc-1"))); // keyed so the UI can look an item up
+});
+
+test("nothing replaces a suggestion that was used; everything else may be replaced", () => {
+  const base = makeEntry(dtx("1", "Log in"), SUG, "v", "t");
+  assert.equal(canReplace(undefined), true);
+  assert.equal(canReplace(base), true);
+  assert.equal(canReplace({ ...base, decision: "dismissed" }), true);
+  assert.equal(canReplace({ ...base, decision: "used" }), false);
+});

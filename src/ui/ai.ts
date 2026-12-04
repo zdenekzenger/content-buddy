@@ -1,6 +1,7 @@
-import { hashText, type AiOutcome } from "../shared/aiContract.ts";
+import { cacheKey, hashText, type AiOutcome } from "../shared/aiContract.ts";
+import { runCombined } from "../shared/aiCombined.ts";
 import { runAnalysis, type ReviewProvider } from "../shared/aiRunner.ts";
-import { aiCounts, aiView, makeEntry, planRun, type AiDecision, type AiEntry, type AiMeta, type AiView } from "../shared/aiState.ts";
+import { aiCounts, aiView, canReplace, makeEntry, planRun, serviceCache, type AiDecision, type AiEntry, type AiMeta, type AiView } from "../shared/aiState.ts";
 import { AI } from "../shared/config.ts";
 import { mockProvider } from "../shared/mockService.ts";
 import { rulesProvider } from "../guidelines/engine.ts";
@@ -72,11 +73,10 @@ export function initAi(ctx: AiContext) {
   const useRules = () => ctx.settings().guidanceSource === "rules";
   /** The version suggestions made now are stamped with: for rules it also reflects which rules are suppressed. */
   const rulesVersion = (): string | null => { const r = ctx.rules(); return r.stored ? effectiveVersion(r.stored, r.suppressions) : null; };
-  const provider = (): ReviewProvider => {
-    const s = ctx.settings();
-    if (s.guidanceSource === "rules") { const r = ctx.rules(); return rulesProvider({ rules: activeRules(r.stored, r.suppressions), guidelineVersion: rulesVersion() ?? "none" }); }
-    return s.aiEndpoint ? httpProvider(s.aiEndpoint) : mockProvider({ mode: s.aiMockMode });
-  };
+  const rulesProv = (): ReviewProvider => { const r = ctx.rules(); return rulesProvider({ rules: activeRules(r.stored, r.suppressions), guidelineVersion: rulesVersion() ?? "none" }); };
+  const serviceProv = (): ReviewProvider => { const s = ctx.settings(); return s.aiEndpoint ? httpProvider(s.aiEndpoint) : mockProvider({ mode: s.aiMockMode }); };
+  const provider = (): ReviewProvider => (ctx.settings().guidanceSource === "rules" ? rulesProv() : serviceProv());
+  const isBoth = () => ctx.settings().guidanceSource === "both";
   const serviceName = (): string => { const u = ctx.settings().aiEndpoint; if (!u) return "the built-in test service"; try { return new URL(u).host; } catch { return "the configured service"; } };
   /** Wording follows where a suggestion came from, never the current setting alone: a rule suggestion is never called AI. */
   const isRuleEntry = (nodeId: string): boolean => entries.get(nodeId)?.source === "rules";
@@ -89,9 +89,62 @@ export function initAi(ctx: AiContext) {
     ctx.changed(list.map((e) => e.nodeId));
   }
 
+  /**
+   * "Local rules first, then AI" (SPEC.md §23). Every item is checked by the rules (free, instant, re-run every time);
+   * only items with no rule suggestion go to the service. One entry per item, labelled by who answered. A rule result
+   * replaces an AI one; nothing replaces a suggestion the person already used.
+   */
+  async function analyzeBoth(list: DiscoveredText[], force: boolean) {
+    const groups = planRun(list, new Map(), { guidelineVersion: null }, true); // identical copy + context share one answer
+    if (groups.send.length === 0) { note = "Nothing to check."; renderBar(); return; }
+    const cache = force ? new Map<string, AiEntry>() : serviceCache(entries, meta);
+    const ctl = new AbortController();
+    const targetCount = [...groups.targets.values()].reduce((n, t) => n + t.length, 0);
+    run = { total: targetCount, done: 0, ctl };
+    note = "";
+    const tally = { rules: 0, ai: 0, none: 0, failed: 0 };
+    for (const t of groups.targets.values()) for (const d of t) analyzing.add(d.nodeId);
+    ctx.changed([...analyzing]);
+    renderBar();
+    try {
+      const summary = await runCombined(rulesProv(), serviceProv(), groups.send, {
+        ...AI, signal: ctl.signal,
+        cached: (item) => { const e = cache.get(cacheKey(item, meta.guidelineVersion)); return e ? { outcome: e.outcome, guidelineVersion: e.guidelineVersion } : undefined; },
+        onBatch: (r, source) => {
+          const out: AiEntry[] = [];
+          const at = new Date().toISOString();
+          for (const it of r.items) for (const d of groups.targets.get(it.id) ?? []) {
+            const o: AiOutcome = r.outcomes.get(it.id) ?? { kind: "failed", error: "No result for this item" };
+            analyzing.delete(d.nodeId);
+            run!.done++;
+            if (!canReplace(entries.get(d.nodeId))) continue; // a suggestion already used stays as it is
+            if (o.kind === "failed") tally.failed++; else if (o.kind === "none") tally.none++; else if (source === "rules") tally.rules++; else tally.ai++;
+            out.push(makeEntry(d, o, r.guidelineVersion, at, source === "rules" ? "rules" : undefined));
+          }
+          if (out.length) apply(out, source === "rules" ? null : r.guidelineVersion);
+          renderBar();
+        },
+      });
+      const left = [...analyzing];
+      analyzing.clear();
+      if (left.length) ctx.changed(left);
+      const parts = [`${tally.rules} by rules`, `${tally.ai} by AI`, `${tally.none} no suggestion`, ...(tally.failed ? [`${tally.failed} could not be analyzed`] : [])];
+      const sent = summary.sentToService ? ` ${summary.sentToService} sent to the service.` : " Nothing was sent to the service.";
+      note = summary.cancelled ? `Cancelled. ${run?.done ?? 0} of ${targetCount} done; results so far are kept (${parts.join(" · ")}).` : `${targetCount} checked: ${parts.join(" · ")}.${sent}${ctx.rules().stored ? "" : " No guideline rules are loaded, so everything went to the service."}`;
+    } catch (e) {
+      analyzing.clear();
+      note = `Analysis stopped: ${e instanceof Error ? e.message : "unknown error"}`;
+      ctx.changed([]);
+    } finally {
+      run = null;
+      renderBar();
+    }
+  }
+
   async function analyze(list: DiscoveredText[], force = false) {
     if (run || ctx.readOnly()) return;
     if (list.length === 0) { ctx.toast("Nothing to analyze"); return; }
+    if (isBoth()) return analyzeBoth(list, force);
     const src: "rules" | undefined = useRules() ? "rules" : undefined;
     if (src && !ctx.rules().stored) { note = "No guideline rules are loaded. Upload your guideline files in Settings → Guidance source first."; ctx.toast("Upload guideline files first"); renderBar(); return; }
     // Results are compared by version, so what was made under another version or another provider is not reused.
@@ -328,6 +381,7 @@ export function initAi(ctx: AiContext) {
     entry: (nodeId: string) => entries.get(nodeId),
     isRuleEntry,
     useRules,
+    isBoth,
     guidelineVersion: () => meta.guidelineVersion,
     isLoaded: () => loaded,
     isRunning: () => run !== null,
