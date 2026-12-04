@@ -215,7 +215,8 @@ export function initAi(ctx: AiContext) {
         body.push(el("div", "hint", "Analyzing…"));
         break;
       case "none":
-        break; // nothing to show yet: the "AI suggestion" button next to the original copy starts it
+        if (!ctx.readOnly()) body.push(btn("✦ Get AI suggestion", "btn btn-secondary btn-sm", () => void analyze([d], false)));
+        break;
       case "no_suggestion":
         body.push(el("div", "hint", "The AI had no suggestion for this copy under the current guidelines. That is not a review: it does not mean the copy is approved."), retry("Analyze again"));
         break;
@@ -252,19 +253,7 @@ export function initAi(ctx: AiContext) {
         break;
       }
     }
-    host.hidden = v === "none";
     host.replaceChildren(head, ...body);
-  }
-
-  /** The per-item entry point, next to the original copy. */
-  function askButton(d: DiscoveredText): HTMLButtonElement {
-    const has = entries.has(d.nodeId);
-    const busy = analyzing.has(d.nodeId);
-    const b = btn(busy ? "✦ Asking AI…" : has ? "✦ Ask AI again" : "✦ AI suggestion", "btn btn-secondary btn-sm ai-ask", () => void analyze([d], true));
-    b.id = "ai-ask";
-    b.disabled = busy || ctx.readOnly() || run !== null;
-    b.title = "Ask the content review service for a suggestion for this item. It is a draft: nothing changes until you use it.";
-    return b;
   }
 
   function block(d: DiscoveredText): HTMLElement {
@@ -279,8 +268,7 @@ export function initAi(ctx: AiContext) {
     const d = ctx.selected();
     const host = document.getElementById("ai-block");
     if (d && host) fillBlock(host, d);
-    const ask = document.getElementById("ai-ask");
-    if (d && ask) ask.replaceWith(askButton(d));
+
   }
 
   function onData(m: Extract<SandboxToUi, { type: "AI_DATA" }>) {
@@ -293,7 +281,7 @@ export function initAi(ctx: AiContext) {
   }
 
   return {
-    view, analyze, cancel, retryFailed, block, askButton, refreshBlock, renderBar, onData, setDecision,
+    view, analyze, cancel, retryFailed, block, refreshBlock, renderBar, onData, setDecision,
     entry: (nodeId: string) => entries.get(nodeId),
     guidelineVersion: () => meta.guidelineVersion,
     isLoaded: () => loaded,

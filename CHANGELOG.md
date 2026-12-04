@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.18.3
+- The per-item AI button moved into the **Suggestion (AI)** box (no duplicate beside Original copy). Not analyzed: the box shows **✦ Get AI suggestion**; no suggestion: the note with **Analyze again**; with a suggestion: text, reason, references, Use suggestion / Dismiss.
+
 ## 0.18.2
 - **Review overview has two new blocks:** **Analyze with AI** (same scope choice and Analyze button as in the Review tools popup; pressing it returns to the list to show progress) and **Import & Export** (opens the Import & Export page).
 - **Fix:** the Analyze button in the Review tools popup shared the Scan button's class, so pressing it also started a scan and its label was reset to "Scan". It now has its own class.

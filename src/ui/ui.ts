@@ -1052,12 +1052,7 @@ function renderEditor(d: DiscoveredText | undefined) {
   conflictBox.id = "conflict-box";
   body.append(conflictBox);
 
-  const origHead = el("div", "label-row");
-  origHead.append(el("label", "label", "Original copy"));
-  if (!readOnly) origHead.append(ai.askButton(d));
-  const origWrap = el("div");
-  origWrap.append(origHead, readonlyBox(r?.originalCopy ?? d.text));
-  body.append(origWrap);
+  body.append(field("Original copy", readonlyBox(r?.originalCopy ?? d.text)));
   body.append(ai.block(d));
 
   const proposed = el("textarea", "field");
