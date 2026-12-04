@@ -502,3 +502,7 @@ body.minimized .topnav-tab, body.minimized .ab-ver { display: none; }
 .rules-sup li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
 #rules-confirm { margin-top: 10px; }
 #rules-panel[hidden], #ai-service-panel[hidden] { display: none; }
+
+.ai-rules { display: flex; flex-direction: column; gap: 2px; }
+.ai-rule { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.ai-rule-text { min-width: 0; overflow-wrap: anywhere; }

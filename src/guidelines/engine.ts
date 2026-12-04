@@ -94,7 +94,7 @@ export function rulesProvider(set: Pick<StoredRules, "rules" | "guidelineVersion
         const hit = applyRules(it.copy, set.rules);
         if (!hit) return { id: it.id, status: "no_suggestion" };
         const guidance = [...new Map(hit.rules.map((r) => [`${r.file}\u0000${r.section.join(" › ")}`, { file: r.file, ...(r.section.length ? { section: r.section.join(" › ") } : {}) }])).values()];
-        return { id: it.id, status: "suggestion", suggestion: hit.suggestion, reason: `Guideline rule: ${hit.rules.slice(0, 3).map(label).join("; ")}${hit.rules.length > 3 ? ` and ${hit.rules.length - 3} more` : ""}.`, guidance, confidence: hit.confidence };
+        return { id: it.id, status: "suggestion", suggestion: hit.suggestion, ruleIds: hit.rules.map((r) => r.id), reason: `Guideline rule: ${hit.rules.slice(0, 3).map(label).join("; ")}${hit.rules.length > 3 ? ` and ${hit.rules.length - 3} more` : ""}.`, guidance, confidence: hit.confidence };
       });
       return { schema: AI_SCHEMA, requestId: req.requestId, guidelineVersion: set.guidelineVersion, results };
     },

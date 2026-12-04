@@ -141,4 +141,7 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 134. Upload a changed zip while suggestions are open: an inline "Replace the current guidelines?" box says how many suggestions become outdated; Cancel changes nothing, Replace updates the rules and those rows become Outdated. Uploading the same files again does not ask.
 135. Close and reopen the plugin (or open the file as a colleague): the rules, who loaded them and the coverage numbers are still there. Remove deletes them; review statuses are untouched.
 136. Switch source back to the AI service: old rule suggestions keep their "✦ Rule" tag and the new ones are AI; the overview says "Analyze with AI" again.
+137. A rule suggestion's box lists **Rule used** with the rule (“Log in” → “Sign in”) and **Suppress rule**. Press it: a toast says the rule is suppressed, the row's ✦ Rule tag and its canvas marker disappear, the box says Outdated, the list shows "n outdated". **Check again** then gives no suggestion from that rule.
+138. Settings → Guidance source lists the suppressed rule with **Restore**; after restoring, **Check again** brings the suggestion back. Upload new guidelines: suppressions of rules that still exist keep applying; ones whose rule is gone are named in the confirmation.
+139. Switch to the AI service after a rules run: earlier AI suggestions are not marked outdated by the rule run (and the reverse).
 

@@ -66,7 +66,9 @@ export function initAi(ctx: AiContext) {
   const analyzing = new Set<string>();
 
   const showLow = () => ctx.settings().aiShowLow;
-  const view = (d: DiscoveredText): AiView => aiView(entries.get(d.nodeId), d, meta, showLow());
+  /** What entries are judged against: the service's version, and (for rule entries) the rule set's version right now. */
+  const curMeta = (): AiMeta => ({ guidelineVersion: meta.guidelineVersion, rulesVersion: rulesVersion() });
+  const view = (d: DiscoveredText): AiView => aiView(entries.get(d.nodeId), d, curMeta(), showLow());
   const useRules = () => ctx.settings().guidanceSource === "rules";
   /** The version suggestions made now are stamped with: for rules it also reflects which rules are suppressed. */
   const rulesVersion = (): string | null => { const r = ctx.rules(); return r.stored ? effectiveVersion(r.stored, r.suppressions) : null; };
@@ -82,7 +84,7 @@ export function initAi(ctx: AiContext) {
 
   function apply(list: AiEntry[], gv: string | null) {
     for (const e of list) entries.set(e.nodeId, e);
-    if (gv !== null) meta = { guidelineVersion: gv };
+    if (gv !== null) meta = { guidelineVersion: gv }; // rule runs pass null: their version is the rule set's, tracked apart
     ctx.send({ type: "AI_SAVE", entries: list, guidelineVersion: gv });
     ctx.changed(list.map((e) => e.nodeId));
   }
@@ -120,7 +122,7 @@ export function initAi(ctx: AiContext) {
             analyzing.delete(d.nodeId);
             run!.done++;
           }
-          apply(out, r.guidelineVersion);
+          apply(out, src ? null : r.guidelineVersion);
           renderBar();
         },
       });
@@ -188,7 +190,7 @@ export function initAi(ctx: AiContext) {
     renderTools();
     const host = document.getElementById("ai-bar");
     if (!host) return;
-    const c = aiCounts(ctx.items(), entries, meta, showLow());
+    const c = aiCounts(ctx.items(), entries, curMeta(), showLow());
     if (ctx.readOnly()) { host.hidden = true; return; }
     if (run) {
       host.hidden = false;
@@ -269,11 +271,32 @@ export function initAi(ctx: AiContext) {
         const use = btn("Use suggestion", "btn btn-primary btn-sm", () => ctx.use(d, o.suggestion, (e as AiEntry).guidelineVersion, isRuleEntry(d.nodeId) ? "rule" : "ai"));
         use.disabled = ctx.readOnly();
         acts.append(use, btn("Dismiss", "btn btn-ghost btn-sm", () => setDecision(d.nodeId, "dismissed")));
-        body.push(text, why, refs, acts, el("div", "hint", `${isRuleEntry(d.nodeId) ? "Produced by a rule written in your guideline files." : "A draft based on your content guidelines."} Using it adds a Proposed change that still needs your approval; nothing changes in the design.`));
+        const used = isRuleEntry(d.nodeId) ? ruleList(o.ruleIds ?? []) : null;
+        body.push(text, why, refs, ...(used ? [used] : []), acts, el("div", "hint", `${isRuleEntry(d.nodeId) ? "Produced by a rule written in your guideline files." : "A draft based on your content guidelines."} Using it adds a Proposed change that still needs your approval; nothing changes in the design.`));
         break;
       }
     }
     host.replaceChildren(head, ...body);
+  }
+
+  /** The rules behind a rule suggestion, each with a way to stop using it: the person decides, nothing is hidden. */
+  function ruleList(ids: string[]): HTMLElement | null {
+    const st = ctx.rules();
+    const live = ids.flatMap((id) => { const r = st.stored?.rules.find((x) => x.id === id); return r ? [r] : []; });
+    if (live.length === 0) return null;
+    const host = el("div", "ai-rules");
+    host.append(el("div", "hint", live.length === 1 ? "Rule used" : "Rules used"));
+    for (const r of live) {
+      const row = el("div", "ai-rule");
+      const off = st.suppressions.some((s) => s.ruleId === r.id);
+      row.append(el("span", "ai-rule-text", r.replacement === null ? `Remove “${r.trigger}”` : `“${r.trigger}” → “${r.replacement}”`));
+      const b = btn(off ? "Restore rule" : "Suppress rule", "btn btn-ghost btn-sm", () => { ctx.send({ type: "RULES_SUPPRESS", ruleId: r.id, suppressed: !off }); ctx.toast(off ? "Rule restored. Check again to use it." : "Rule suppressed. It is skipped from now on; restore it in Settings → Guidance source."); });
+      b.disabled = ctx.readOnly();
+      b.title = "A suppressed rule is skipped when checking copy. It stays in your guideline files; this only affects this Figma file.";
+      row.append(b);
+      host.append(row);
+    }
+    return host;
   }
 
   function block(d: DiscoveredText): HTMLElement {
@@ -312,6 +335,6 @@ export function initAi(ctx: AiContext) {
     get aiOnly() { return aiOnly; },
     setAiOnly,
     clear: () => { run?.ctl.abort(); entries.clear(); meta = { guidelineVersion: null }; note = ""; ctx.send({ type: "AI_CLEAR" }); ctx.changed([]); renderBar(); },
-    counts: () => aiCounts(ctx.items(), entries, meta, showLow()),
+    counts: () => aiCounts(ctx.items(), entries, curMeta(), showLow()),
   };
 }

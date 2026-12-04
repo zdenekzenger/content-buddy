@@ -70,6 +70,7 @@ Nothing else about the person, file or document is sent.
 | `reason` | Required, non-blank (shown, trimmed to 600 characters). |
 | `guidance` | Required, at least one `{file, section?}`. This is what makes a suggestion checkable. |
 | `confidence` | Optional: `high` (directly supported by retrieved guidance), `medium` (grounded but needs contextual interpretation), `low` (weak or ambiguous match). Missing = `medium`. **`low` is hidden by default** (Settings → Show low-confidence suggestions). It is not a number. |
+| `ruleIds` | Optional, suggestions only: ids of the guideline rules that produced it (up to 10, each ≤ 80 characters). Sent by the built-in local-rules provider so the plugin can offer **Suppress rule**; a service may ignore it. Anything else is dropped. |
 | `error` | Optional text for `failed`. |
 
 **A suggestion is displayed only if it has text, a reason and at least one guideline reference.** Anything else is recorded as failed ("Incomplete answer: …") and can be retried. `no_suggestion` is a real, expected answer: an assistant that rewrites everything is not a good one.

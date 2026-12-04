@@ -31,7 +31,7 @@ export interface ReviewRequest {
 export interface GuidanceRef { file: string; section?: string }
 
 export type AiOutcome =
-  | { kind: "suggestion"; suggestion: string; reason: string; guidance: GuidanceRef[]; confidence: AiConfidence }
+  | { kind: "suggestion"; suggestion: string; reason: string; guidance: GuidanceRef[]; confidence: AiConfidence; /** Optional: ids of the guideline rules that produced it (only a rule-based provider sends them). */ ruleIds?: string[] }
   | { kind: "none" }
   | { kind: "failed"; error: string };
 
@@ -106,7 +106,8 @@ export function parseResult(r: unknown, original: string): AiOutcome {
       if (r.suggestion.length > MAX_SUGGESTION) return { kind: "failed", error: "Incomplete answer: suggestion too long" };
       if (r.suggestion === original) return { kind: "none" }; // a "change" that changes nothing is not a suggestion
       const confidence: AiConfidence = r.confidence === "high" || r.confidence === "low" ? r.confidence : "medium";
-      return { kind: "suggestion", suggestion: r.suggestion, reason: r.reason.trim().slice(0, MAX_REASON), guidance, confidence };
+      const ruleIds = Array.isArray(r.ruleIds) ? r.ruleIds.filter((x): x is string => nonBlank(x) && x.length <= 80).slice(0, 10) : [];
+      return { kind: "suggestion", suggestion: r.suggestion, reason: r.reason.trim().slice(0, MAX_REASON), guidance, confidence, ...(ruleIds.length ? { ruleIds } : {}) };
     }
     default:
       return { kind: "failed", error: "Unreadable result" };

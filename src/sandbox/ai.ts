@@ -55,9 +55,15 @@ function changed(): void {
   void refreshMarkers();
 }
 
+/** The stored rule set's version right now (rules.ts registers it; kept as a callback so the two files do not import each other). */
+let rulesVersionNow: () => string | null = () => null;
+export function setRulesVersionSource(fn: () => string | null): void { rulesVersionNow = fn; }
+/** The rule set or a suppression changed: rule suggestions may now be outdated, so redraw their markers. */
+export function aiRulesChanged(): void { if (loaded) void refreshMarkers(); }
+
 async function refreshMarkers(): Promise<void> {
   const s = await loadSettings();
-  setAiMarkers([...entries.values()], meta, s.aiShowLow);
+  setAiMarkers([...entries.values()], { ...meta, rulesVersion: rulesVersionNow() }, s.aiShowLow);
   await syncMarkers();
 }
 

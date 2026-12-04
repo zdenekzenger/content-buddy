@@ -22,8 +22,13 @@ export interface AiEntry {
 }
 
 export interface AiMeta {
-  /** Newest guideline version any answer reported. Entries from another version are outdated. */
+  /** Newest guideline version the content review service reported. Its entries from another version are outdated. */
   guidelineVersion: string | null;
+  /**
+   * The version of the stored guideline rule set right now (with its suppressions), or null when none is stored.
+   * Entries made by a local rule are judged against this, not against the service's version. Absent = not tracked.
+   */
+  rulesVersion?: string | null;
 }
 
 /** What the UI shows for one item. */
@@ -42,7 +47,8 @@ export function aiView(e: AiEntry | undefined, d: Pick<DiscoveredText, "text">, 
   if (e.outcome.kind === "failed") return "failed";
   // A suggestion that was used (or whose wording the design now shows) stays "used": applying it changes the copy, which is not "outdated".
   if (e.outcome.kind === "suggestion" && (e.decision === "used" || d.text === e.outcome.suggestion)) return "used";
-  const outdated = e.textHash !== hashText(d.text) || (meta.guidelineVersion !== null && e.guidelineVersion !== meta.guidelineVersion);
+  const want = e.source === "rules" && meta.rulesVersion !== undefined ? (meta.rulesVersion ?? "none") : meta.guidelineVersion;
+  const outdated = e.textHash !== hashText(d.text) || (want !== null && e.guidelineVersion !== want);
   if (outdated) return "outdated";
   if (e.outcome.kind === "none") return "no_suggestion";
   if (e.decision === "dismissed") return "dismissed";
@@ -130,7 +136,8 @@ function parseOutcome(o: unknown): AiOutcome | null {
   if (o.kind === "suggestion" && typeof o.suggestion === "string" && typeof o.reason === "string" && Array.isArray(o.guidance) && o.guidance.length > 0) {
     const guidance = o.guidance.filter((g): g is { file: string; section?: string } => isObj(g) && typeof g.file === "string").map((g) => ({ file: g.file, ...(typeof g.section === "string" ? { section: g.section } : {}) }));
     if (guidance.length === 0) return null;
-    return { kind: "suggestion", suggestion: o.suggestion, reason: o.reason, guidance, confidence: o.confidence === "high" || o.confidence === "low" ? o.confidence : "medium" };
+    const ruleIds = Array.isArray(o.ruleIds) ? o.ruleIds.filter((x): x is string => typeof x === "string") : [];
+    return { kind: "suggestion", suggestion: o.suggestion, reason: o.reason, guidance, confidence: o.confidence === "high" || o.confidence === "low" ? o.confidence : "medium", ...(ruleIds.length ? { ruleIds } : {}) };
   }
   return null;
 }

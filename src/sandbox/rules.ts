@@ -1,7 +1,7 @@
 import { NS, RULES_CHUNK_PREFIX, RULES_META_KEY, RULES_SUPPRESS_KEY } from "../shared/config.ts";
-import { EMPTY_RULESET, packRules, parseMeta, parseSuppressions, replaceImpact, SUPPRESSIONS_MAX, unpackRules, type RuleSetState, type Suppression } from "../shared/ruleSet.ts";
+import { effectiveVersion, EMPTY_RULESET, packRules, parseMeta, parseSuppressions, replaceImpact, SUPPRESSIONS_MAX, unpackRules, type RuleSetState, type Suppression } from "../shared/ruleSet.ts";
 import type { RuleSetSummary, StoredRules } from "../guidelines/stored.ts";
-import { aiBriefs } from "./ai.ts";
+import { aiBriefs, aiRulesChanged, setRulesVersionSource } from "./ai.ts";
 import { post } from "./util.ts";
 
 // The guideline rule set kept on the document root (SPEC.md §22): chunked JSON + a small meta key + a separate list of
@@ -10,6 +10,7 @@ import { post } from "./util.ts";
 
 let state: RuleSetState = EMPTY_RULESET;
 let loaded = false;
+setRulesVersionSource(() => { load(); return state.stored ? effectiveVersion(state.stored, state.suppressions) : null; });
 let writtenChunks = new Set<string>();
 const isChunk = (k: string) => k.startsWith(RULES_CHUNK_PREFIX) && /^\d+$/.test(k.slice(RULES_CHUNK_PREFIX.length));
 
@@ -51,6 +52,7 @@ export function saveRules(next: StoredRules, summary: RuleSetSummary, confirmed:
   figma.root.setSharedPluginData(NS, RULES_META_KEY, JSON.stringify(meta));
   state = { stored: next, meta, suppressions: state.suppressions };
   post({ type: "RULES_DATA", state });
+  aiRulesChanged();
 }
 
 export function setSuppressed(ruleId: string, suppressed: boolean): void {
@@ -61,6 +63,7 @@ export function setSuppressed(ruleId: string, suppressed: boolean): void {
   figma.root.setSharedPluginData(NS, RULES_SUPPRESS_KEY, JSON.stringify(list));
   state = { ...state, suppressions: list };
   post({ type: "RULES_DATA", state });
+  aiRulesChanged();
 }
 
 /** Remove the rule set. Suppressions are kept: they name rule ids and apply again if the same rules are uploaded later. */
@@ -71,4 +74,5 @@ export function clearRules(): void {
   writtenChunks = new Set();
   state = { stored: null, meta: null, suppressions: state.suppressions };
   post({ type: "RULES_DATA", state });
+  aiRulesChanged();
 }

@@ -101,3 +101,37 @@ test("'Use suggestion' from a rule is recorded as a guideline-rule proposal and 
   assert.equal(applyPatch(base, { proposedCopy: "Sign in", aiSource: { guidelineVersion: "v" } }, "t1", "Z").proposalSource?.kind, "ai");
   assert.equal(applyPatch(next, { proposedCopy: "Other" }, "t2", "Z").proposalSource, undefined);
 });
+
+import { aiView } from "../src/shared/aiState.ts";
+import { applyRules, rulesProvider } from "../src/guidelines/engine.ts";
+import { parseResult } from "../src/shared/aiContract.ts";
+
+const dtx = (text: string) => ({ nodeId: "1:1", text, nodeName: "n", screenId: "", screenName: "", screenContext: "", parentName: "p", pageName: "P", locationPath: [], location: "P", flags: { hidden: false, locked: false, insideInstance: false, missingFont: false, mixedFonts: false, boundToVariable: false } });
+const RO = { kind: "suggestion" as const, suggestion: "Sign in", reason: "r", guidance: [{ file: "g.md" }], confidence: "high" as const };
+
+test("a rule suggestion carries the ids of the rules behind it, through the contract and storage", async () => {
+  const hit = applyRules("Log in", A.rules)!;
+  assert.deepEqual(hit.rules.map((r) => r.id), [A.rules.find((r) => r.trigger === "Log in")!.id]);
+  const res = await rulesProvider(A).review({ schema: 1, requestId: "rq", items: [{ id: "1", copy: "Log in", type: "button", component: "c", screen: "s" }] }, new AbortController().signal) as { results: Record<string, unknown>[] };
+  const o = parseResult(res.results[0], "Log in");
+  assert.equal(o.kind, "suggestion");
+  if (o.kind === "suggestion") assert.deepEqual(o.ruleIds, hit.rules.map((r) => r.id));
+  assert.equal((parseResult({ status: "suggestion", suggestion: "x", reason: "r", guidance: [{ file: "a" }], ruleIds: [1, "ok", ""] }, "y") as { ruleIds?: string[] }).ruleIds?.join(), "ok");
+});
+
+test("a rule entry is outdated as soon as the rule set's version moves (suppression, new upload, removal); a service entry is not", () => {
+  const ruleEntry = makeEntry(dtx("Log in"), RO, "rules-1", "t", "rules");
+  const svcEntry = makeEntry(dtx("Log in"), RO, "svc-1", "t");
+  const meta = (rulesVersion: string | null) => ({ guidelineVersion: "svc-1", rulesVersion });
+  assert.equal(aiView(ruleEntry, { text: "Log in" }, meta("rules-1"), false), "suggestion");
+  assert.equal(aiView(ruleEntry, { text: "Log in" }, meta("rules-1~ab12cd"), false), "outdated");
+  assert.equal(aiView(ruleEntry, { text: "Log in" }, meta(null), false), "outdated");
+  assert.equal(aiView(svcEntry, { text: "Log in" }, meta("rules-9"), false), "suggestion");
+  assert.equal(aiView(ruleEntry, { text: "Log in" }, { guidelineVersion: "svc-1" }, false), "outdated"); // untracked falls back to the old comparison (rules-1 vs svc-1)
+});
+
+test("results stamped with a suppression mark still count as made under their guideline version when replacing", () => {
+  const next = set(md("Wording").replace("| Sign in |", "| Log on |"));
+  const i = replaceImpact(A, next, [brief(`${A.guidelineVersion}~abc123`)], []);
+  assert.equal(i.openSuggestions, 1);
+});

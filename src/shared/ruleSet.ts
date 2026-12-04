@@ -103,7 +103,9 @@ export function replaceImpact(prev: StoredRules | null, next: StoredRules, ai: r
   const nextIds = new Set(next.rules.map((r) => r.id));
   const renamedFrom = new Set(diff.idChanged.map((c) => c.before.id));
   const orphaned = suppressions.filter((s) => !nextIds.has(s.ruleId));
-  const mine = ai.filter((e) => e.kind === "suggestion" && e.guidelineVersion === prev.guidelineVersion);
+  // Results are stamped with the effective version: the guideline version, plus "~mark" when some rules are suppressed.
+  const ofPrev = (v: string | null) => v === prev.guidelineVersion || (v !== null && v.startsWith(`${prev.guidelineVersion}~`));
+  const mine = ai.filter((e) => e.kind === "suggestion" && ofPrev(e.guidelineVersion));
   const openSuggestions = sameVersion ? 0 : mine.filter((e) => e.decision === "active").length;
   const dismissed = sameVersion ? 0 : mine.filter((e) => e.decision === "dismissed").length;
   const orphanedSuppressions = orphaned.length;
