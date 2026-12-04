@@ -22,7 +22,7 @@ export interface Rule {
   source: { file: string; section: string[]; line: number; origin: RuleOrigin; explicitId: boolean };
 }
 
-export interface RuleResult { rule?: Rule; invalid?: string }
+export interface RuleResult { rule?: Rule; /** Further rules from the same row (a cell that lists several wrong forms). */ more?: Rule[]; invalid?: string }
 
 /** Confidence follows the rule type, not the author's optimism (a rule block may lower it, never raise it above the type). */
 export const DEFAULT_CONFIDENCE: Record<RuleKind, Confidence> = { replace: "high", capitalize: "high", acronym: "medium", remove: "medium", regex: "medium" };
@@ -32,16 +32,17 @@ export function ruleId(file: string, section: readonly string[], trigger: string
   return `${slug(trigger)}-${hash64(`${baseName(file)}|${normSection(section)}|${normText(trigger)}`).slice(0, 8)}`;
 }
 
-const DONT = ["don't use", "do not use", "avoid", "don't say"];
-const USE = ["use", "use instead", "say", "preferred"];
+const DONT = ["don't use", "do not use", "avoid", "don't say", "deprecated", "don't do", "don't", "canadian & british", "canadian and british", "incorrect"];
+const USE = ["use", "use instead", "say", "preferred", "new terms", "new term", "american", "do", "correct"];
 const ACR = ["acronym", "abbreviation"];
 const EXP = ["expansion", "spell out", "spelled out", "full term", "meaning", "stands for"];
 const TERM = ["term", "word", "phrase"];
 const FORM = ["capitalization", "capitalize as", "correct form", "correct capitalization", "write as"];
-const norm = (h: string) => normText(h);
+/** Header text without emoji, bold marks or other symbols ("✅ **Do**" → "do"). */
+const norm = (h: string) => normText(h).replace(/[^\p{L}\p{N}'&\s]/gu, "").replace(/\s+/g, " ").trim();
 const find = (header: string[], names: string[]) => header.findIndex((h) => names.includes(norm(h)));
 
-export type TableKind = "terminology" | "acronym" | "capitalization" | "partial" | "unknown";
+export type TableKind = "terminology" | "acronym" | "capitalization" | "reference" | "partial" | "unknown";
 export interface TableClass { kind: TableKind; cols?: [number, number]; why?: string }
 
 export function classifyTable(t: Table): TableClass {
@@ -50,10 +51,11 @@ export function classifyTable(t: Table): TableClass {
   if (d >= 0 || u >= 0) return { kind: "partial", why: d >= 0 ? "has a “Don’t use” column but no “Use” column" : "has a “Use” column but no “Don’t use” column" };
   const a = find(t.header, ACR), e = find(t.header, EXP);
   if (a >= 0 && e >= 0) return { kind: "acronym", cols: [a, e] };
-  if (a >= 0 || e >= 0) return { kind: "partial", why: a >= 0 ? "has an “Acronym” column but no “Expansion” column" : "has an “Expansion” column but no “Acronym” column" };
+  if (e >= 0 || find(t.header, ["acronym"]) >= 0) return { kind: "partial", why: e < 0 ? "has an “Acronym” column but no “Expansion” column" : "has an “Expansion” column but no “Acronym” column" };
   const m = find(t.header, TERM), f = find(t.header, FORM);
   if (m >= 0 && f >= 0) return { kind: "capitalization", cols: [m, f] };
   if (f >= 0) return { kind: "partial", why: "has a capitalization column but no “Term” column" };
+  if (m >= 0 && find(t.header, ["category", "type", "group"]) >= 0) return { kind: "reference", why: "a lookup list (term and category), not a rule" };
   return { kind: "unknown" };
 }
 
@@ -68,15 +70,43 @@ function base(u: Unit, origin: RuleOrigin, kind: RuleKind, trigger: string, repl
   };
 }
 
+/** Splits "a, b (x, y), c" on commas outside parentheses. */
+const alternates = (s: string): string[] => {
+  const out: string[] = []; let depth = 0, cur = "";
+  for (const ch of s) { if (ch === "(") depth++; if (ch === ")") depth = Math.max(0, depth - 1); if (ch === "," && depth === 0) { out.push(cur); cur = ""; } else cur += ch; }
+  out.push(cur);
+  return out.map(tidy).filter(Boolean);
+};
+const QUALIFIER = /\([^)]*\)/;
+/** Wording that stands for a pattern ("onboard/-ing", "(noun)") or an example (digits) cannot be matched literally. */
+function unusable(x: string): string | null {
+  if (QUALIFIER.test(x)) return `“${x}” has a qualifier in parentheses; a literal match would be wrong. Write it as a cb-rule block`;
+  if (/\S\/\S|-\/|\/-/.test(x)) return `“${x}” stands for several forms; list each form or write a cb-rule block`;
+  if (/\d/.test(x)) return `“${x}” looks like an example, not a pattern; write a regex cb-rule block if it should be checked`;
+  return null;
+}
+
 /** One row of a recognized table. */
-export function ruleFromRow(u: Unit, kind: Exclude<TableKind, "partial" | "unknown">, cols: [number, number]): RuleResult {
+export function ruleFromRow(u: Unit, kind: Exclude<TableKind, "partial" | "unknown" | "reference">, cols: [number, number]): RuleResult {
   const a = tidy(u.cells?.[cols[0]] ?? ""), b = tidy(u.cells?.[cols[1]] ?? "");
   if (!a) return { invalid: "The first column is empty" };
   if (!b) return { invalid: "The second column is empty (write “Remove phrase” to remove the text)" };
   if (kind === "terminology") {
     if (REMOVE.test(b)) return { rule: base(u, "terminology-table", "remove", a, null) };
-    if (a === b) return { invalid: "“Don’t use” and “Use” are identical" };
-    return { rule: base(u, "terminology-table", "replace", a, b) };
+    const wrong = alternates(a);
+    if (wrong.length === 0) return { invalid: "The first column is empty" };
+    if (alternates(b).length > 1) return { invalid: "The replacement lists several options; pick one or write a cb-rule block" };
+    const bad = [...wrong, b].map(unusable).find((x) => x !== null);
+    if (bad) return { invalid: bad };
+    const rules: Rule[] = [];
+    for (const w of wrong) {
+      if (w === b) return { invalid: "“Don’t use” and “Use” are identical" };
+      // Only the capitalization differs: a capitalization rule (medium: the wording may legitimately start a sentence).
+      if (normText(w) === normText(b)) rules.push(base(u, "terminology-table", "capitalize", b, b, { confidence: "medium" }));
+      else rules.push(base(u, "terminology-table", "replace", w, b));
+    }
+    const [first, ...more] = rules;
+    return { rule: first!, more };
   }
   if (kind === "acronym") {
     if (!ACRONYM.test(a)) return { invalid: `“${a}” does not look like an acronym (capital letters or digits, 2-10 characters)` };

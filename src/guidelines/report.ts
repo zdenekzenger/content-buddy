@@ -18,9 +18,9 @@ export function toMarkdown(a: Analysis, opts: { generatedOn?: string } = {}): st
   if (a.synthetic) L.push("> **SYNTHETIC INPUT.** At least one analyzed file is marked synthetic. These numbers show how the analyzer behaves, not how much of any real guideline is machine-checkable.", "");
   L.push(SUMMARY_NOTE, "");
   L.push("## Summary", "");
-  L.push(`${a.files.length} file${a.files.length === 1 ? "" : "s"} · ${m.units} guidance units · ${a.rules.length} valid rules`, "");
+  L.push(`${a.files.length} file${a.files.length === 1 ? "" : "s"} · ${m.units} guidance units · ${a.rules.length} valid rules${m.referenceRows ? ` · ${m.referenceRows} lookup-list rows and good/bad examples left out of the percentages` : ""}`, "");
   L.push("| Metric (estimate) | Units | Share |", "|---|---:|---:|");
-  L.push(`| Structured coverage: valid rules ÷ all units | ${m.structured.count} | ${pct(m.structured)} |`);
+  L.push(`| Structured coverage: units that are valid rules ÷ all units | ${m.structured.count} | ${pct(m.structured)} |`);
   L.push(`| Conversion candidates: prose that looks checkable | ${m.candidates.count} | ${pct(m.candidates)} |`);
   L.push(`| Needs judgment: tone, clarity, context | ${m.judgment.count} | ${pct(m.judgment)} |`);
   L.push(`| Invalid structure | ${m.invalid.count} | ${pct(m.invalid)} |`);

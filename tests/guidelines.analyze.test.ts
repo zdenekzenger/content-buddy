@@ -54,10 +54,23 @@ test("self-triggering replacement is an error", () => {
   assert.ok(a.findings.some((f) => f.kind === "self-trigger" && f.severity === "error"));
 });
 
-test("case-only replacement is reported with a capitalization hint", () => {
+test("case-only terminology row becomes a medium-confidence capitalization rule, not a self-trigger", () => {
   const a = run(`# G\n\n## T\n\n| Don't use | Use |\n|---|---|\n| Sign out | Sign Out |\n`);
-  const f = a.findings.find((x) => x.kind === "self-trigger");
-  assert.ok(f && /capitalization/.test(f.message));
+  assert.equal(a.findings.filter((f) => f.kind === "self-trigger").length, 0);
+  assert.deepEqual(a.rules.map((r) => [r.kind, r.trigger, r.confidence]), [["capitalize", "Sign Out", "medium"]]);
+});
+
+test("real-world table shapes: emoji headers, several wrong forms in one cell, qualifiers and examples are handled", () => {
+  const a = run(`# G\n\n## S\n\n| ✅ **Do** | ❌ **Don't do** |\n| --- | --- |\n| lifecycle | life cycle, life-cycle |\n| license (noun) | licence (noun) |\n| January 3, 2026 | January 3rd, 2026 |\n`);
+  assert.deepEqual(a.rules.map((r) => r.trigger).sort(), ["life cycle", "life-cycle"]);
+  assert.equal(a.units.filter((u) => u.cls === "invalid").length, 2);
+  assert.equal(a.metrics.structured.count, 1); // one row, two rules
+});
+
+test("table-of-contents links, source banners and lookup lists are not counted as guidance", () => {
+  const a = run(`# G\n\n> **Source:** [Confluence](https://x) · **Last updated:** now\n>\n> This page is a working copy.\n\n## Table of Contents\n\n- [One](#one)\n  - [Two](#two)\n\n| Term | Category |\n| --- | --- |\n| IRS | General |\n\nReal paragraph.\n`);
+  assert.equal(a.metrics.units, 1);
+  assert.equal(a.metrics.referenceRows, 1);
 });
 
 test("duplicates and conflicts are found", () => {

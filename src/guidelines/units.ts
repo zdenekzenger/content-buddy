@@ -43,7 +43,7 @@ function splitRow(line: string): string[] {
     cur += s[i];
   }
   cells.push(cur);
-  return cells.map(plain);
+  return cells.map((c) => plain(c).replace(/^[✅❌✔✖✓✗]\uFE0F?\s*/u, ""));
 }
 
 /** Removes HTML comments (also multi-line) but keeps line numbering. Comments never count as guidance and never change a version. */
@@ -70,11 +70,12 @@ export function splitUnits(file: string, markdown: string): Split {
     while (j < lines.length && lines[j]!.trim() !== "---") j++;
     if (j < lines.length) i = j + 1;
   }
-  let para: { line: number; end: number; text: string[]; kind: "paragraph" | "list-item" } | null = null;
+  let para: { line: number; end: number; text: string[]; kind: "paragraph" | "list-item"; quote?: boolean } | null = null;
   const flush = () => {
     if (para) {
       const text = plain(para.text.join(" "));
-      if (text) units.push({ file, section: [...stack].filter(Boolean), line: para.line, endLine: para.end, kind: para.kind, text });
+      // Boilerplate banner ("Source: Confluence … working copy") is navigation/provenance, not guidance.
+      if (text && !(para.quote && /^Source:/i.test(text))) units.push({ file, section: [...stack].filter(Boolean), line: para.line, endLine: para.end, kind: para.kind, text });
     }
     para = null;
   };
@@ -118,10 +119,11 @@ export function splitUnits(file: string, markdown: string): Split {
       continue;
     }
     const li = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if (li && /^\[[^\]]*\]\(#[^)]*\)$/.test(li[1]!.trim())) { flush(); continue; } // table-of-contents link
     if (li) { flush(); para = { line: n, end: n, text: [li[1]!], kind: "list-item" }; continue; }
     const text = line.replace(/^\s*>\s?/, "");
     if (para) { para.text.push(text.trim()); para.end = n; }
-    else para = { line: n, end: n, text: [text.trim()], kind: "paragraph" };
+    else para = { line: n, end: n, text: [text.trim()], kind: "paragraph", ...(/^\s*>/.test(line) ? { quote: true } : {}) };
   }
   flush();
   return { units, tables, headings };

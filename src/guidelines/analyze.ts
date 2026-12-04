@@ -6,7 +6,7 @@ import { validateRules, type Finding } from "./validate.ts";
 
 export { CONVENTION };
 
-export type UnitClass = "recognized" | "candidate" | "judgment" | "invalid" | "unknown";
+export type UnitClass = "recognized" | "candidate" | "judgment" | "invalid" | "unknown" | "reference";
 export interface ClassifiedUnit {
   file: string; section: string[]; line: number; endLine: number; kind: Unit["kind"]; text: string;
   cls: UnitClass;
@@ -19,6 +19,8 @@ export interface Metric { count: number; percent: number | null }
 export interface Metrics {
   /** Guidance units: table rows, list items, paragraphs and rule blocks. Headings, front matter, comments and other code are excluded. */
   units: number;
+  /** Rows of lookup lists and ✅/❌ examples: data rather than guidance, kept out of every percentage. */
+  referenceRows: number;
   /** Valid rules created ÷ all guidance units (estimate). */
   structured: Metric;
   /** Prose that looks mechanically checkable but is not in a supported structure (estimate). */
@@ -127,14 +129,17 @@ export function analyze(files: { name: string; text: string }[], opts: { baselin
       }
       if (u.kind === "table-row") {
         const tc = tclass[u.table!]!;
+        if (tc.kind === "reference") { units.push({ ...base, cls: "reference", reason: "Lookup list row (data, not guidance)" }); continue; }
         if (tc.kind === "partial") { units.push({ ...base, cls: "invalid", reason: `This table ${tc.why}, so its rows cannot be read` }); continue; }
         if (tc.kind !== "unknown") {
           const r = ruleFromRow(u, tc.kind, tc.cols!);
-          if (r.rule) { rules.push(r.rule); units.push({ ...base, cls: "recognized", reason: `${tc.kind} table row`, ruleId: r.rule.id }); }
+          if (r.rule) { rules.push(r.rule, ...(r.more ?? [])); units.push({ ...base, cls: "recognized", reason: `${tc.kind} table row${r.more?.length ? ` (${1 + r.more.length} rules)` : ""}`, ruleId: r.rule.id }); }
           else units.push({ ...base, cls: "invalid", reason: r.invalid ?? "Invalid row" });
           continue;
         }
       }
+      // A ✅/❌ line is a worked example of good or bad copy: useful as test data later, not a rule and not guidance to count.
+      if (/^[✅❌✔✖✓✗]/u.test(u.text)) { units.push({ ...base, cls: "reference", reason: "Good/bad example (data, not guidance)" }); continue; }
       const p = classifyProse(u.text);
       units.push({ ...base, cls: p.cls, reason: p.reason, ...(p.suggestion ? { suggestion: p.suggestion } : {}) });
     }
@@ -149,9 +154,10 @@ export function analyze(files: { name: string; text: string }[], opts: { baselin
   findings.push(...validateRules(rules));
 
   const count = (c: UnitClass) => units.filter((u) => u.cls === c).length;
-  const total = units.length, valid = rules.length, invalid = count("invalid");
+  const referenceRows = count("reference");
+  const total = units.length - referenceRows, valid = count("recognized"), invalid = count("invalid");
   const metrics: Metrics = {
-    units: total,
+    units: total, referenceRows,
     structured: metric(valid, total),
     candidates: metric(count("candidate"), total),
     judgment: metric(count("judgment"), total),
@@ -164,6 +170,7 @@ export function analyze(files: { name: string; text: string }[], opts: { baselin
   const secs = new Map<string, SectionSummary>();
   const firstLine = new Map<string, number>();
   for (const u of units) {
+    if (u.cls === "reference") continue;
     const k = sectionKey(u);
     const s = secs.get(k) ?? secs.set(k, { file: u.file, section: u.section, units: 0, rules: 0, candidates: 0, judgment: 0, invalid: 0, unknown: 0 }).get(k)!;
     s.units++;
