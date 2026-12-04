@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.2
+- **Review overview has two new blocks:** **Analyze with AI** (same scope choice and Analyze button as in the Review tools popup; pressing it returns to the list to show progress) and **Import & Export** (opens the Import & Export page).
+- **Fix:** the Analyze button in the Review tools popup shared the Scan button's class, so pressing it also started a scan and its label was reset to "Scan". It now has its own class.
+
 ## 0.18.1
 - **AI suggestions is now an option in the filter dropdown** (after Needs attention, with its count). The separate checkbox is gone; Reset filters clears it.
 - **Bulk "Analyze" moved into the Review tools popup** (the cog), under Scan, with its own scope (items in the list / selected item). The list side only shows progress, Cancel, the result note and Retry failed.

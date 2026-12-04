@@ -82,7 +82,7 @@ const ai = initAi({
   toast: (m) => toast(m),
   changed: (ids) => onAiChanged(ids),
   use: (d, text, gv) => useAiSuggestion(d, text, gv),
-  closeTools: () => toolsPop(false),
+  closeTools: () => { toolsPop(false); if (document.getElementById("start-card") && hasScanned) setState(null); }, // from the overview: back to the list to watch progress
   filterToggled: () => { const before = visible; renderChips(); renderList(); reconcileSelection(before); markSelected(); },
 });
 
@@ -229,6 +229,19 @@ function collapsible(title: string, sub: string, body: HTMLElement[]): HTMLEleme
   return d;
 }
 
+/** Overview block: bulk AI analysis (the same controls as in the Review tools popup). */
+function aiTool(): HTMLElement {
+  const host = el("div", "scan-area ai-tools");
+  return collapsible("Analyze with AI", "Get suggestions for scanned items.", [el("div", "hint", "Scan first. Suggestions are drafts: you decide what becomes a proposal."), host]);
+}
+
+function ioTool(): HTMLElement {
+  const go = el("button", "btn btn-secondary btn-sm", "Open Import & Export");
+  go.type = "button";
+  go.addEventListener("click", () => { flushSave(); io.open(); show("io"); });
+  return collapsible("Import & Export", "Export for review or import revisions.", [el("div", "hint", "Create a CSV of your review, or import a reviewed CSV and preview the changes first."), go]);
+}
+
 function healthTool(): HTMLElement {
   const go = el("button", "btn btn-secondary btn-sm", "Check file");
   go.type = "button";
@@ -264,11 +277,11 @@ function renderOverview() {
     const big = el("div", "ov-big"); big.innerHTML = ICON_DOC;
     const empty = el("div", "ov-empty");
     empty.append(el("b", "", "No saved reviews yet."), el("span", "hint", "Your scans and reviews will appear here for easy access."));
-    kids.push(el("h2", "ov-h", "Start a content review"), el("p", "ov-p", "Scan selected layers or the current page to discover microcopy."), big, el("div", "scan-label", "Scan scope"), ...scanControls(), empty);
+    kids.push(el("h2", "ov-h", "Start a content review"), el("p", "ov-p", "Scan selected layers or the current page to discover microcopy."), big, el("div", "scan-label", "Scan scope"), ...scanControls(), empty, aiTool(), ioTool());
   } else {
     kids.push(el("h2", "ov-h", "Your content reviews"), el("p", "ov-p", "Resume a review or scan for more content."));
     for (const h of history) kids.push(reviewCard(h));
-    kids.push(collapsible("Scan for content", "Find microcopy in a selection or on a page.", scanControls()), healthTool());
+    kids.push(collapsible("Scan for content", "Find microcopy in a selection or on a page.", scanControls()), aiTool(), ioTool(), healthTool());
   }
   if (hasScanned) {
     const back = el("button", "btn btn-secondary btn-sm ov-back", "Back to current review");
@@ -278,6 +291,7 @@ function renderOverview() {
   }
   c.replaceChildren(...kids);
   refreshControls();
+  ai.renderBar(); // fill the overview's AI controls
 }
 
 /* ───────────── past reviews (from the records stored in the file) ───────────── */

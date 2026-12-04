@@ -139,28 +139,29 @@ export function initAi(ctx: AiContext) {
 
   /** Bulk controls live in the Review tools popup (next to Scan); the list side only shows progress, results and retry. */
   function renderTools() {
-    const host = document.getElementById("ai-tools");
-    if (!host) return;
-    if (ctx.readOnly()) { host.hidden = true; return; }
-    host.hidden = false;
+    const hosts = [...document.querySelectorAll<HTMLElement>(".ai-tools")];
+    if (hosts.length === 0) return;
+    for (const h of hosts) h.hidden = ctx.readOnly();
+    if (ctx.readOnly()) return;
     const list = ctx.inList();
     const target = scope === "item" ? (ctx.selected() ? [ctx.selected()!] : []) : list;
     const plan = planRun(target, entries, meta);
     const pending = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
-    const sel = el("select", "field scope-select") as HTMLSelectElement;
-    sel.setAttribute("aria-label", "What to analyze with AI");
-    const o1 = el("option", "", `Items in the list (${list.length})`) as HTMLOptionElement; o1.value = "list";
-    const o2 = el("option", "", "Selected item") as HTMLOptionElement; o2.value = "item";
-    sel.append(o1, o2);
-    sel.value = scope;
-    sel.addEventListener("change", () => { scope = sel.value === "item" ? "item" : "list"; renderTools(); });
-    const go = btn(run ? "Analyzing…" : "Analyze", "btn btn-secondary scan-go", () => { ctx.closeTools(); analyzeScope(); });
-    go.disabled = target.length === 0 || run !== null;
-    go.title = "Ask the content review service for suggestions. You choose what to do with each one.";
-    const row = el("div", "scan-row");
-    row.append(sel, go);
-    const label = el("label", "scan-label", "AI suggestions");
-    host.replaceChildren(label, row, el("div", "hint will-scan", target.length === 0 ? "Select an item to analyze it." : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`));
+    const empty = scope === "item" ? "Select an item to analyze it." : "Scan content first, then analyze it.";
+    const info = target.length === 0 ? empty : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`;
+    for (const host of hosts) { // the same controls appear in the overview and in the Review tools popup
+      const sel = el("select", "field scope-select ai-scope") as HTMLSelectElement;
+      sel.setAttribute("aria-label", "What to analyze with AI");
+      for (const [v, label] of [["list", `Items in the list (${list.length})`], ["item", "Selected item"]] as const) { const o = el("option", "", label) as HTMLOptionElement; o.value = v; sel.append(o); }
+      sel.value = scope;
+      sel.addEventListener("change", () => { scope = sel.value === "item" ? "item" : "list"; renderTools(); });
+      const go = btn(run ? "Analyzing…" : "Analyze", "btn btn-secondary ai-go", () => { ctx.closeTools(); analyzeScope(); });
+      go.disabled = target.length === 0 || run !== null;
+      go.title = "Ask the content review service for suggestions. You choose what to do with each one.";
+      const row = el("div", "scan-row");
+      row.append(sel, go);
+      host.replaceChildren(el("label", "scan-label", "AI suggestions"), row, el("div", "hint", info));
+    }
   }
 
   function renderBar() {
