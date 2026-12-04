@@ -16,5 +16,8 @@
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "fflate": "0.8.3"
   }
 }
