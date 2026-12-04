@@ -8,7 +8,8 @@
     "build": "npm run typecheck && node build/build.mjs",
     "watch": "node build/build.mjs --watch",
     "test": "node --test \"tests/*.test.ts\"",
-    "verify": "npm run build && npm test"
+    "verify": "npm run build && npm test",
+    "guidelines:analyze": "node tools/guidelines-analyze.ts"
   },
   "devDependencies": {
     "@figma/plugin-typings": "1.143.0",

@@ -1,0 +1,132 @@
+import { baseName, hash64, normSection, normText, slug, tidy } from "./hash.ts";
+import type { Table, Unit } from "./units.ts";
+
+/** The convention these recognizers implement. Provisional: written against synthetic examples, NOT the guideline specification. */
+export const CONVENTION = "provisional-v0";
+
+export type RuleKind = "replace" | "remove" | "capitalize" | "acronym" | "regex";
+export type Confidence = "high" | "medium" | "low";
+export type RuleOrigin = "terminology-table" | "acronym-table" | "capitalization-table" | "rule-block";
+
+export interface Rule {
+  /** Derived from normalized file + section + trigger (or the explicit `id` of a rule block). */
+  id: string;
+  kind: RuleKind;
+  /** Literal text, or the regular expression source for kind "regex". */
+  trigger: string;
+  /** null for "remove". */
+  replacement: string | null;
+  caseSensitive: boolean;
+  wholeWord: boolean;
+  confidence: Confidence;
+  source: { file: string; section: string[]; line: number; origin: RuleOrigin; explicitId: boolean };
+}
+
+export interface RuleResult { rule?: Rule; invalid?: string }
+
+/** Confidence follows the rule type, not the author's optimism (a rule block may lower it, never raise it above the type). */
+export const DEFAULT_CONFIDENCE: Record<RuleKind, Confidence> = { replace: "high", capitalize: "high", acronym: "medium", remove: "medium", regex: "medium" };
+const RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2 };
+
+export function ruleId(file: string, section: readonly string[], trigger: string): string {
+  return `${slug(trigger)}-${hash64(`${baseName(file)}|${normSection(section)}|${normText(trigger)}`).slice(0, 8)}`;
+}
+
+const DONT = ["don't use", "do not use", "avoid", "don't say"];
+const USE = ["use", "use instead", "say", "preferred"];
+const ACR = ["acronym", "abbreviation"];
+const EXP = ["expansion", "spell out", "spelled out", "full term", "meaning", "stands for"];
+const TERM = ["term", "word", "phrase"];
+const FORM = ["capitalization", "capitalize as", "correct form", "correct capitalization", "write as"];
+const norm = (h: string) => normText(h);
+const find = (header: string[], names: string[]) => header.findIndex((h) => names.includes(norm(h)));
+
+export type TableKind = "terminology" | "acronym" | "capitalization" | "partial" | "unknown";
+export interface TableClass { kind: TableKind; cols?: [number, number]; why?: string }
+
+export function classifyTable(t: Table): TableClass {
+  const d = find(t.header, DONT), u = find(t.header, USE);
+  if (d >= 0 && u >= 0) return { kind: "terminology", cols: [d, u] };
+  if (d >= 0 || u >= 0) return { kind: "partial", why: d >= 0 ? "has a “Don’t use” column but no “Use” column" : "has a “Use” column but no “Don’t use” column" };
+  const a = find(t.header, ACR), e = find(t.header, EXP);
+  if (a >= 0 && e >= 0) return { kind: "acronym", cols: [a, e] };
+  if (a >= 0 || e >= 0) return { kind: "partial", why: a >= 0 ? "has an “Acronym” column but no “Expansion” column" : "has an “Expansion” column but no “Acronym” column" };
+  const m = find(t.header, TERM), f = find(t.header, FORM);
+  if (m >= 0 && f >= 0) return { kind: "capitalization", cols: [m, f] };
+  if (f >= 0) return { kind: "partial", why: "has a capitalization column but no “Term” column" };
+  return { kind: "unknown" };
+}
+
+const REMOVE = /^(remove phrase|remove|\(remove\)|delete|—)$/i;
+const ACRONYM = /^[A-Z0-9][A-Z0-9&/-]{1,9}$/;
+
+function base(u: Unit, origin: RuleOrigin, kind: RuleKind, trigger: string, replacement: string | null, over: Partial<Rule> = {}): Rule {
+  return {
+    id: ruleId(u.file, u.section, trigger), kind, trigger, replacement,
+    caseSensitive: false, wholeWord: true, confidence: DEFAULT_CONFIDENCE[kind],
+    source: { file: u.file, section: u.section, line: u.line, origin, explicitId: false }, ...over,
+  };
+}
+
+/** One row of a recognized table. */
+export function ruleFromRow(u: Unit, kind: Exclude<TableKind, "partial" | "unknown">, cols: [number, number]): RuleResult {
+  const a = tidy(u.cells?.[cols[0]] ?? ""), b = tidy(u.cells?.[cols[1]] ?? "");
+  if (!a) return { invalid: "The first column is empty" };
+  if (!b) return { invalid: "The second column is empty (write “Remove phrase” to remove the text)" };
+  if (kind === "terminology") {
+    if (REMOVE.test(b)) return { rule: base(u, "terminology-table", "remove", a, null) };
+    if (a === b) return { invalid: "“Don’t use” and “Use” are identical" };
+    return { rule: base(u, "terminology-table", "replace", a, b) };
+  }
+  if (kind === "acronym") {
+    if (!ACRONYM.test(a)) return { invalid: `“${a}” does not look like an acronym (capital letters or digits, 2-10 characters)` };
+    const expansion = b.replace(new RegExp(`\\s*\\(${a.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\)\\s*$`), "");
+    if (!expansion) return { invalid: "The expansion is empty" };
+    return { rule: base(u, "acronym-table", "acronym", a, `${expansion} (${a})`, { caseSensitive: true }) };
+  }
+  if (normText(a) !== normText(b)) return { invalid: `“${b}” is not the same text as “${a}”: this table only fixes capitalization` };
+  return { rule: base(u, "capitalization-table", "capitalize", a, b) };
+}
+
+const BLOCK_KEYS = ["id", "type", "pattern", "replacement", "confidence", "case-sensitive", "whole-word", "note"];
+const TYPES: Record<string, RuleKind> = { replace: "replace", remove: "remove", regex: "regex", capitalize: "capitalize" };
+
+function unquote(v: string): string {
+  const t = v.trim();
+  return (t.length >= 2 && ((t.startsWith('"') && t.endsWith('"')) || (t.startsWith("'") && t.endsWith("'")))) ? t.slice(1, -1) : t;
+}
+
+/** A `cb-rule` fenced block: `key: value` lines, optionally wrapped in a leading `rule:` line. */
+export function ruleFromBlock(u: Unit): RuleResult {
+  const kv = new Map<string, string>();
+  for (const raw of u.block ?? []) {
+    const line = raw.trim();
+    if (!line || line === "rule:") continue;
+    const m = /^([a-z-]+)\s*:\s*(.*)$/.exec(line);
+    if (!m) return { invalid: `Cannot read the line “${line.slice(0, 60)}” (expected key: value)` };
+    if (!BLOCK_KEYS.includes(m[1]!)) return { invalid: `Unknown key “${m[1]}” (known: ${BLOCK_KEYS.join(", ")})` };
+    if (kv.has(m[1]!)) return { invalid: `The key “${m[1]}” appears twice` };
+    kv.set(m[1]!, unquote(m[2]!));
+  }
+  const type = TYPES[kv.get("type") ?? ""];
+  if (!type) return { invalid: `Missing or unknown type (use: ${Object.keys(TYPES).join(", ")})` };
+  const pattern = kv.get("pattern") ?? "";
+  if (!pattern) return { invalid: "Missing pattern" };
+  if (pattern.length > 200) return { invalid: "Pattern is longer than 200 characters" };
+  const replacement = kv.get("replacement");
+  if (type !== "remove" && replacement === undefined) return { invalid: `A ${type} rule needs a replacement` };
+  if (type === "capitalize" && normText(replacement ?? "") !== normText(pattern)) return { invalid: "A capitalize rule’s replacement must be the same text in the casing you want" };
+  if (type === "regex") { try { new RegExp(pattern, "u"); } catch (e) { return { invalid: `The pattern is not a valid regular expression: ${e instanceof Error ? e.message : "error"}` }; } }
+  const conf = kv.get("confidence");
+  if (conf !== undefined && !(conf in RANK)) return { invalid: "confidence must be high, medium or low" };
+  const bool = (k: string, d: boolean): boolean | null => { const v = kv.get(k); return v === undefined ? d : v === "true" ? true : v === "false" ? false : null; };
+  const cs = bool("case-sensitive", type === "regex"), ww = bool("whole-word", type !== "regex");
+  if (cs === null || ww === null) return { invalid: "case-sensitive and whole-word must be true or false" };
+  const explicit = kv.get("id");
+  if (explicit !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(explicit)) return { invalid: "id may contain letters, digits, . _ - (max 64)" };
+  const type0 = DEFAULT_CONFIDENCE[type];
+  const confidence: Confidence = conf !== undefined && RANK[conf as Confidence] < RANK[type0] ? (conf as Confidence) : type0;
+  const rule = base(u, "rule-block", type, pattern, type === "remove" ? null : replacement ?? null, { caseSensitive: cs, wholeWord: ww, confidence });
+  if (explicit !== undefined) { rule.id = explicit; rule.source.explicitId = true; }
+  return { rule };
+}
