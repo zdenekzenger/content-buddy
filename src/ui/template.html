@@ -249,7 +249,9 @@
         <select id="guidance-source" class="field">
           <option value="service">Content review service (AI)</option>
           <option value="rules">Local guideline rules (uploaded Markdown)</option>
+          <option value="both">Local rules first, then AI</option>
         </select>
+        <div class="hint" id="source-both-note" style="margin-top:8px" hidden>Your guideline rules check every item on this device first. Only items no rule covers are sent to the AI service below. If no rules are uploaded, everything goes to the AI service.</div>
         <div id="rules-panel" hidden>
           <div class="hint" style="margin-top:8px">Rules come from your guideline Markdown files. They are read and checked in this window; nothing is sent anywhere. Uploading applies at once, not on Save settings, and the rules are stored in this Figma file so everyone who opens it shares them.</div>
           <div id="rules-status" class="hint" style="margin-top:8px"></div>

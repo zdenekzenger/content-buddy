@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased (Phase C in progress, no visible change)
+## 0.20.0 — Local rules first, then AI (Phase C3)
+
+- Settings → Guidance source has a third option, **Local rules first, then AI**. Rules check every item on this device; only items no rule covers go to the AI service. Both the rules panel and the AI service panel show in this mode.
+- With no rules uploaded the option behaves as AI only.
+- Wording follows the mode (Check, "Checking: x of y…", "✦ Get suggestion", privacy line naming what is sent). Filter lists All, Rule and AI suggestions separately.
+- Verified: build, typecheck and tests only; not run in Figma.
+
+### Earlier in Phase C (C1/C2, no visible change)
 - **C1, two-phase runner** (`src/shared/aiCombined.ts`): `runCombined` lets local rules answer every item first, then sends only the items without a rule suggestion to the service, with the normal batching, timeout and cancel. Rule results are delivered before the service is called, so a failing, slow or cancelled service never costs a rule result. Not wired to the UI yet; the "Local rules first, then AI" setting comes in C3.
 
 - **C2, combined run in the UI module** (`src/ui/ai.ts`, `analyzeBoth`; setting value `guidanceSource: "both"`, no Settings option until C3): rules re-check every item on every run (free, instant); only items with no rule suggestion go to the service, and a still-valid earlier service answer is reused instead of asked again. One entry per item, labelled by who answered (**✦ Rule** / **✦ AI**). A rule result replaces an AI one; nothing replaces a suggestion the person already used. The note says "N checked: x by rules · y by AI · z no suggestion. k sent to the service." Wording elsewhere in the UI is not yet adapted to this mode (C3).

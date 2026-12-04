@@ -145,3 +145,7 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 138. Settings → Guidance source lists the suppressed rule with **Restore**; after restoring, **Check again** brings the suggestion back. Upload new guidelines: suppressions of rules that still exist keep applying; ones whose rule is gone are named in the confirmation.
 139. Switch to the AI service after a rules run: earlier AI suggestions are not marked outdated by the rule run (and the reverse).
 
+140. Settings → Guidance source → "Local rules first, then AI" shows both the rules panel and the AI service panel; Save settings keeps the choice after reopening the plugin.
+141. In that mode, Check on scanned items: rule-matched items say "Suggestion (guideline rule)", the rest "Suggestion (AI)"; the privacy line names the service and what is sent.
+142. In that mode with no rules uploaded, Check sends everything to the AI service.
+143. The filter menu lists All, Rule and AI suggestions with counts; each narrows the list correctly.

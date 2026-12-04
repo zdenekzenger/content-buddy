@@ -241,7 +241,7 @@ function collapsible(title: string, sub: string, body: HTMLElement[]): HTMLEleme
 /** Overview block: bulk AI analysis (the same controls as in the Review tools popup). */
 function aiTool(): HTMLElement {
   const host = el("div", "scan-area ai-tools");
-  return collapsible(ai.useRules() ? "Check guideline rules" : "Analyze with AI", ai.useRules() ? "Check scanned items against your uploaded rules." : "Get suggestions for scanned items.", [el("div", "hint", "Scan first. Suggestions are drafts: you decide what becomes a proposal."), host]);
+  return collapsible(ai.isBoth() ? "Check with rules, then AI" : ai.useRules() ? "Check guideline rules" : "Analyze with AI", ai.isBoth() ? "Rules first; only items no rule covers go to the AI service." : ai.useRules() ? "Check scanned items against your uploaded rules." : "Get suggestions for scanned items.", [el("div", "hint", "Scan first. Suggestions are drafts: you decide what becomes a proposal."), host]);
 }
 
 function ioTool(): HTMLElement {
@@ -455,10 +455,12 @@ function renderChips() {
   updateRecentUi();
   const sel = $<HTMLSelectElement>("filter-select");
   sel.replaceChildren(...FILTER_DEFS.map(([f, label]) => { const o = el("option", "", `${label} (${c[f]})`); o.value = f; return o; }));
-  const aiOpt = el("option", "", `${ai.useRules() ? "Guideline rule suggestions" : "AI suggestions"} (${ai.counts().suggestions})`); // independent of review status, listed with the filters
-  aiOpt.value = "ai";
-  sel.append(aiOpt);
-  sel.value = ai.aiOnly ? "ai" : filter;
+  const aiOpt = (v: string, label: string, n: number) => { const o = el("option", "", `${label} (${n})`); o.value = v; return o; }; // independent of review status, listed with the filters
+  if (ai.isBoth()) {
+    const all = ai.counts().suggestions, rl = items.filter((d) => ai.view(d) === "suggestion" && ai.isRuleEntry(d.nodeId)).length;
+    sel.append(aiOpt("ai", "All suggestions", all), aiOpt("rule", "Rule suggestions", rl), aiOpt("aionly", "AI suggestions", Math.max(0, all - rl)));
+  } else sel.append(aiOpt("ai", ai.useRules() ? "Guideline rule suggestions" : "AI suggestions", ai.counts().suggestions));
+  sel.value = ai.aiFilter === "off" ? filter : ai.aiFilter === "any" ? "ai" : ai.aiFilter === "rule" ? "rule" : "aionly";
   const byScreen = buildGroups(items);
   if (screenFilter !== "all" && !byScreen.some((g) => g.key === screenFilter)) screenFilter = "all";
   const ss = $<HTMLSelectElement>("screen-select");
@@ -759,7 +761,7 @@ function armMore(token: number) {
 
 /** The one list rule: search, screen, status filter and Skip approved (the canvas uses the same status rule). */
 const inList = (d: DiscoveredText): boolean =>
-  (!recentOnly || isRecent(d)) && (!ai.aiOnly || ai.view(d) === "suggestion") && itemVisible(d, filter, settings.skipApproved) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter);
+  (!recentOnly || isRecent(d)) && ai.filterMatches(d) && itemVisible(d, filter, settings.skipApproved) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter);
 
 function setSkipApproved(on: boolean) {
   const before = visible;
@@ -1865,7 +1867,7 @@ $<HTMLSelectElement>("screen-select").addEventListener("change", (e) => {
 });
 $<HTMLSelectElement>("filter-select").addEventListener("change", (e) => {
   const v = (e.target as HTMLSelectElement).value;
-  if (v === "ai") { if (filter !== "all") setFilter("all"); ai.setAiOnly(true); return; }
+  if (v === "ai" || v === "rule" || v === "aionly") { if (filter !== "all") setFilter("all"); ai.setAiFilter(v === "ai" ? "any" : v === "rule" ? "rule" : "ai"); return; }
   ai.setAiOnly(false);
   setFilter(v as Filter);
 });
@@ -1925,7 +1927,7 @@ $("save-settings").addEventListener("click", () =>
 $<HTMLSelectElement>("ai-mock-mode").replaceChildren(...MOCK_MODES.map((m) => { const o = el("option", "", MOCK_MODE_LABEL[m]); o.value = m; return o; }));
 $<HTMLInputElement>("ai-endpoint").addEventListener("input", (e) => { $("ai-mock-row").hidden = (e.target as HTMLInputElement).value.trim() !== ""; });
 $("ai-clear").addEventListener("click", () => { ai.cancel(); ai.clear(); toast("Stored suggestions cleared. Review statuses are unchanged."); });
-function showSource(v: string) { $("rules-panel").hidden = v !== "rules"; $("ai-service-panel").hidden = v === "rules"; }
+function showSource(v: string) { $("rules-panel").hidden = v === "service"; $("ai-service-panel").hidden = v === "rules"; $("source-both-note").hidden = v !== "both"; }
 $<HTMLSelectElement>("guidance-source").addEventListener("change", (e) => showSource((e.target as HTMLSelectElement).value));
 $<HTMLInputElement>("search").addEventListener("input", (e) => { query = (e.target as HTMLInputElement).value.trim(); renderList(); markSelected(); });
 $<HTMLInputElement>("skip-reviewed").addEventListener("change", (e) => setSkipApproved((e.target as HTMLInputElement).checked));

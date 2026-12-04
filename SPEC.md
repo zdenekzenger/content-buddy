@@ -367,7 +367,10 @@ The local-rules provider runs rules parsed from uploaded guideline Markdown (con
 
 **Wording.** `AiEntry.source` is absent for the content review service and `"rules"` for a local rule; the detail box title, row tag, "Proposal source" line (`ProposalSource.kind` `ai` / `rule`) and the "Use suggestion" hint follow the entry, not the current setting. Canvas markers and the cluster popup say plain "Suggestion".
 
-## 23. Local rules first, then AI (Phase C, in progress)
+## 23. Local rules first, then AI (Phase C, C3 done in 0.20.0)
+
+C3: `guidanceSource: "both"` is only in effect when a rule set is stored (`ai.isBoth()`); otherwise the AI service handles everything. The filter has `off | any | rule | ai` (`ai.aiFilter`, `filterMatches`).
+
 
 `Settings.guidanceSource` may be `both` (the Settings option and its wording arrive in C3). One Analyze does `runCombined` (`src/shared/aiCombined.ts`): the rules provider answers every representative item (identical copy + context share one answer) in one local pass; items without a rule suggestion go to the service in the normal batches (25, concurrency 2, 30 s, cancel). Rule results are reported before the service is called, so a failing, slow or cancelled service never costs a rule result. Items where rules conflict give no rule suggestion and are therefore sent to the service. A still-valid service answer (`serviceCache`: same copy + context + service version, not failed, not a rule result) is reused instead of asked again (`cached`). One `AiEntry` per item with `source` `"rules"` or absent (service); a new result replaces the stored one unless its decision is `used` (`canReplace`). Rule runs do not move `AiMeta.guidelineVersion` (see §22).
 
