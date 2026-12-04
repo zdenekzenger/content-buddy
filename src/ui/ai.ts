@@ -3,6 +3,8 @@ import { runAnalysis, type ReviewProvider } from "../shared/aiRunner.ts";
 import { aiCounts, aiView, makeEntry, planRun, type AiDecision, type AiEntry, type AiMeta, type AiView } from "../shared/aiState.ts";
 import { AI } from "../shared/config.ts";
 import { mockProvider } from "../shared/mockService.ts";
+import { rulesProvider } from "../guidelines/engine.ts";
+import { activeRules, effectiveVersion, type RuleSetState } from "../shared/ruleSet.ts";
 import type { SandboxToUi, UiToSandbox } from "../shared/messages.ts";
 import type { DiscoveredText, Settings } from "../shared/types.ts";
 
@@ -18,7 +20,9 @@ export interface AiContext {
   /** AI state changed for these items (empty = all): refresh rows, the open detail view and counts. */
   changed(nodeIds: string[]): void;
   /** "Use suggestion": ui.ts turns it into a Proposed change through the normal save path. */
-  use(d: DiscoveredText, text: string, guidelineVersion: string | null): void;
+  use(d: DiscoveredText, text: string, guidelineVersion: string | null, source: "ai" | "rule"): void;
+  /** The stored guideline rule set (Settings → Guidance source) and its suppressions. */
+  rules(): RuleSetState;
   /** The AI-only filter was toggled. */
   filterToggled(): void;
   /** Close the Review tools popup (after pressing Analyze there). */
@@ -63,8 +67,18 @@ export function initAi(ctx: AiContext) {
 
   const showLow = () => ctx.settings().aiShowLow;
   const view = (d: DiscoveredText): AiView => aiView(entries.get(d.nodeId), d, meta, showLow());
-  const provider = (): ReviewProvider => { const s = ctx.settings(); return s.aiEndpoint ? httpProvider(s.aiEndpoint) : mockProvider({ mode: s.aiMockMode }); };
+  const useRules = () => ctx.settings().guidanceSource === "rules";
+  /** The version suggestions made now are stamped with: for rules it also reflects which rules are suppressed. */
+  const rulesVersion = (): string | null => { const r = ctx.rules(); return r.stored ? effectiveVersion(r.stored, r.suppressions) : null; };
+  const provider = (): ReviewProvider => {
+    const s = ctx.settings();
+    if (s.guidanceSource === "rules") { const r = ctx.rules(); return rulesProvider({ rules: activeRules(r.stored, r.suppressions), guidelineVersion: rulesVersion() ?? "none" }); }
+    return s.aiEndpoint ? httpProvider(s.aiEndpoint) : mockProvider({ mode: s.aiMockMode });
+  };
   const serviceName = (): string => { const u = ctx.settings().aiEndpoint; if (!u) return "the built-in test service"; try { return new URL(u).host; } catch { return "the configured service"; } };
+  /** Wording follows where a suggestion came from, never the current setting alone: a rule suggestion is never called AI. */
+  const isRuleEntry = (nodeId: string): boolean => entries.get(nodeId)?.source === "rules";
+  const blockTitle = (nodeId: string): string => (entries.has(nodeId) ? isRuleEntry(nodeId) : useRules()) ? "Suggestion (guideline rule)" : "Suggestion (AI)";
 
   function apply(list: AiEntry[], gv: string | null) {
     for (const e of list) entries.set(e.nodeId, e);
@@ -76,9 +90,13 @@ export function initAi(ctx: AiContext) {
   async function analyze(list: DiscoveredText[], force = false) {
     if (run || ctx.readOnly()) return;
     if (list.length === 0) { ctx.toast("Nothing to analyze"); return; }
-    const plan = planRun(list, entries, meta, force);
+    const src: "rules" | undefined = useRules() ? "rules" : undefined;
+    if (src && !ctx.rules().stored) { note = "No guideline rules are loaded. Upload your guideline files in Settings → Guidance source first."; ctx.toast("Upload guideline files first"); renderBar(); return; }
+    // Results are compared by version, so what was made under another version or another provider is not reused.
+    const runMeta: AiMeta = src ? { guidelineVersion: rulesVersion() } : meta;
+    const plan = planRun(list, entries, runMeta, force);
     const now = new Date().toISOString();
-    const copied = plan.reused.filter((r) => r.from.nodeId !== r.d.nodeId).map((r) => makeEntry(r.d, r.from.outcome, r.from.guidelineVersion, now));
+    const copied = plan.reused.filter((r) => r.from.nodeId !== r.d.nodeId).map((r) => makeEntry(r.d, r.from.outcome, r.from.guidelineVersion, now, r.from.source));
     if (copied.length) apply(copied, null);
     if (plan.send.length === 0) { note = `Nothing new to analyze: ${plan.reused.length} already analyzed with the current guidelines.`; ctx.toast("Already up to date"); renderBar(); return; }
     const targetCount = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
@@ -98,7 +116,7 @@ export function initAi(ctx: AiContext) {
           for (const it of r.items) for (const d of plan.targets.get(it.id) ?? []) {
             const o: AiOutcome = r.outcomes.get(it.id) ?? { kind: "failed", error: "No result for this item" };
             if (o.kind === "failed") failed++;
-            out.push(makeEntry(d, o, r.guidelineVersion, at));
+            out.push(makeEntry(d, o, r.guidelineVersion, at, src));
             analyzing.delete(d.nodeId);
             run!.done++;
           }
@@ -145,22 +163,24 @@ export function initAi(ctx: AiContext) {
     if (ctx.readOnly()) return;
     const list = ctx.inList();
     const target = scope === "item" ? (ctx.selected() ? [ctx.selected()!] : []) : list;
-    const plan = planRun(target, entries, meta);
+    const plan = planRun(target, entries, useRules() ? { guidelineVersion: rulesVersion() } : meta);
     const pending = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
-    const empty = scope === "item" ? "Select an item to analyze it." : "Scan content first, then analyze it.";
-    const info = target.length === 0 ? empty : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`;
+    const empty = scope === "item" ? `Select an item to ${useRules() ? "check" : "analyze"} it.` : `Scan content first, then ${useRules() ? "check" : "analyze"} it.`;
+    const info = target.length === 0 ? empty : useRules()
+      ? (ctx.rules().stored ? `${pending} to check · ${target.length - pending} already checked. Runs on this device with your uploaded guideline rules; nothing is sent anywhere.` : "No guideline rules are loaded. Upload your guideline files in Settings → Guidance source.")
+      : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`;
     for (const host of hosts) { // the same controls appear in the overview and in the Review tools popup
       const sel = el("select", "field scope-select ai-scope") as HTMLSelectElement;
-      sel.setAttribute("aria-label", "What to analyze with AI");
+      sel.setAttribute("aria-label", useRules() ? "What to check against the guideline rules" : "What to analyze with AI");
       for (const [v, label] of [["list", `Items in the list (${list.length})`], ["item", "Selected item"]] as const) { const o = el("option", "", label) as HTMLOptionElement; o.value = v; sel.append(o); }
       sel.value = scope;
       sel.addEventListener("change", () => { scope = sel.value === "item" ? "item" : "list"; renderTools(); });
-      const go = btn(run ? "Analyzing…" : "Analyze", "btn btn-secondary ai-go", () => { ctx.closeTools(); analyzeScope(); });
+      const go = btn(run ? (useRules() ? "Checking…" : "Analyzing…") : (useRules() ? "Check" : "Analyze"), "btn btn-secondary ai-go", () => { ctx.closeTools(); analyzeScope(); });
       go.disabled = target.length === 0 || run !== null;
-      go.title = "Ask the content review service for suggestions. You choose what to do with each one.";
+      go.title = useRules() ? "Check the copy against your guideline rules. You choose what to do with each suggestion." : "Ask the content review service for suggestions. You choose what to do with each one.";
       const row = el("div", "scan-row");
       row.append(sel, go);
-      host.replaceChildren(el("label", "scan-label", "AI suggestions"), row, el("div", "hint", info));
+      host.replaceChildren(el("label", "scan-label", useRules() ? "Guideline rule suggestions" : "AI suggestions"), row, el("div", "hint", info));
     }
   }
 
@@ -178,7 +198,7 @@ export function initAi(ctx: AiContext) {
       bar.style.width = `${Math.round(pct * 100)}%`;
       prog.append(bar);
       const row = el("div", "ai-row");
-      row.append(el("span", "ai-status", `Analyzing with AI: ${run.done} of ${run.total}…`), btn("Cancel", "btn btn-ghost btn-sm", cancel));
+      row.append(el("span", "ai-status", `${useRules() ? "Checking guideline rules" : "Analyzing with AI"}: ${run.done} of ${run.total}…`), btn("Cancel", "btn btn-ghost btn-sm", cancel));
       host.replaceChildren(row, prog);
       host.setAttribute("aria-busy", "true");
       return;
@@ -207,7 +227,7 @@ export function initAi(ctx: AiContext) {
     const e = entries.get(d.nodeId);
     const v = analyzing.has(d.nodeId) ? "analyzing" : view(d);
     const head = el("div", "ai-head");
-    head.append(el("span", "ai-title", "Suggestion (AI)"));
+    head.append(el("span", "ai-title", blockTitle(d.nodeId)));
     const body: HTMLElement[] = [];
     const retry = (label: string, force = true) => btn(label, "btn btn-secondary btn-sm", () => void analyze([d], force));
     switch (v) {
@@ -215,10 +235,10 @@ export function initAi(ctx: AiContext) {
         body.push(el("div", "hint", "Analyzing…"));
         break;
       case "none":
-        if (!ctx.readOnly()) body.push(btn("✦ Get AI suggestion", "btn btn-secondary btn-sm", () => void analyze([d], false)));
+        if (!ctx.readOnly()) body.push(btn(useRules() ? "✦ Check guideline rules" : "✦ Get AI suggestion", "btn btn-secondary btn-sm", () => void analyze([d], false)));
         break;
       case "no_suggestion":
-        body.push(el("div", "hint", "The AI had no suggestion for this copy under the current guidelines. That is not a review: it does not mean the copy is approved."), retry("Analyze again"));
+        body.push(el("div", "hint", isRuleEntry(d.nodeId) ? "No guideline rule applies to this copy. That is not a review: it does not mean the copy is approved, only that none of the uploaded rules matched." : "The AI had no suggestion for this copy under the current guidelines. That is not a review: it does not mean the copy is approved."), retry(useRules() ? "Check again" : "Analyze again"));
         break;
       case "failed":
         body.push(el("div", "ai-error", `Could not be analyzed: ${e && e.outcome.kind === "failed" ? e.outcome.error : "unknown error"}`), retry("Retry"));
@@ -246,10 +266,10 @@ export function initAi(ctx: AiContext) {
         refs.setAttribute("aria-label", "Guideline references");
         for (const g of o.guidance) refs.append(el("li", "", g.section ? `${g.file} › ${g.section}` : g.file));
         const acts = el("div", "btn-row");
-        const use = btn("Use suggestion", "btn btn-primary btn-sm", () => ctx.use(d, o.suggestion, (e as AiEntry).guidelineVersion));
+        const use = btn("Use suggestion", "btn btn-primary btn-sm", () => ctx.use(d, o.suggestion, (e as AiEntry).guidelineVersion, isRuleEntry(d.nodeId) ? "rule" : "ai"));
         use.disabled = ctx.readOnly();
         acts.append(use, btn("Dismiss", "btn btn-ghost btn-sm", () => setDecision(d.nodeId, "dismissed")));
-        body.push(text, why, refs, acts, el("div", "hint", "A draft based on your content guidelines. Using it adds a Proposed change that still needs your approval; nothing changes in the design."));
+        body.push(text, why, refs, acts, el("div", "hint", `${isRuleEntry(d.nodeId) ? "Produced by a rule written in your guideline files." : "A draft based on your content guidelines."} Using it adds a Proposed change that still needs your approval; nothing changes in the design.`));
         break;
       }
     }
@@ -283,6 +303,8 @@ export function initAi(ctx: AiContext) {
   return {
     view, analyze, cancel, retryFailed, block, refreshBlock, renderBar, onData, setDecision,
     entry: (nodeId: string) => entries.get(nodeId),
+    isRuleEntry,
+    useRules,
     guidelineVersion: () => meta.guidelineVersion,
     isLoaded: () => loaded,
     isRunning: () => run !== null,

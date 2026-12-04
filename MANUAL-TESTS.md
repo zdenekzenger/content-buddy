@@ -134,3 +134,11 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 127. Tick "Show low-confidence suggestions", Save: the "Oops" suggestion appears (list tag, detail with "Low confidence", canvas marker); untick: it hides again.
 128. Close and reopen the plugin: suggestions, dismissed/used decisions and the count are back without re-analyzing; Settings → Clear AI suggestions removes them and leaves every review status alone.
 129. Set Service URL to an https address that is not in the manifest: Analyze fails visibly (batches "could not be reached"); the Review screens keep working. Empty the URL to return to the test service.
+130. Settings → Guidance source = "Local guideline rules": the Service URL and test-service fields disappear and the rules panel shows "No guideline rules are loaded." Upload a .zip of guideline Markdown: it reads for a moment, then shows "Loaded … by <you> · N rules from F files · version rules-…", the coverage estimate table and the Download report buttons.
+131. Upload a damaged zip, then a .md with only prose: each gives a plain message and the stored rules are unchanged. Upload a zip containing images or other files: they are listed as ignored, the Markdown loads.
+132. With rules loaded, scan a page that has the guideline's wording (e.g. "Log in", "e-mail") and press Check (cog or overview): matching rows get **✦ Rule**; the detail box says **Suggestion (guideline rule)** with the rule's file and section as references; nothing says "AI". Use suggestion: Proposed (not Approved) and the facts line says "Proposal source: Guideline rule, accepted by …".
+133. Already-correct copy: "No guideline rule applies to this copy…" (not a review). A string two rules disagree on gets no suggestion.
+134. Upload a changed zip while suggestions are open: an inline "Replace the current guidelines?" box says how many suggestions become outdated; Cancel changes nothing, Replace updates the rules and those rows become Outdated. Uploading the same files again does not ask.
+135. Close and reopen the plugin (or open the file as a colleague): the rules, who loaded them and the coverage numbers are still there. Remove deletes them; review statuses are untouched.
+136. Switch source back to the AI service: old rule suggestions keep their "✦ Rule" tag and the new ones are AI; the overview says "Analyze with AI" again.
+

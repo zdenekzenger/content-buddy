@@ -39,6 +39,8 @@ export interface RuleSetSummary {
   files: number;
   units: number;
   rules: number;
+  /** Valid rules left out because a validation error points at them (they would give wrong suggestions). */
+  excluded?: number;
   referenceRows: number;
   metrics: Record<"structured" | "candidates" | "judgment" | "invalid" | "unknown", { count: number; percent: number | null }> & { ruleHealth: { count: number; percent: number | null; attempted: number } };
   errors: number;

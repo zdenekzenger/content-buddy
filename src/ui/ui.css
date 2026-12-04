@@ -491,3 +491,14 @@ body.minimized .topnav-tab, body.minimized .ab-ver { display: none; }
 .ai-ask { border-color: color-mix(in srgb, var(--ai) 45%, #fff); color: color-mix(in srgb, var(--ai) 75%, #000); }
 .ai-chip.static { cursor: default; }
 .ai-block[hidden] { display: none; }
+
+.rules-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+.rules-table caption { text-align: left; padding-bottom: 4px; }
+.rules-table th { text-align: left; font-weight: 400; padding: 3px 8px 3px 0; }
+.rules-table td { padding: 3px 8px 3px 0; white-space: nowrap; }
+.rules-table td.muted { color: var(--muted); }
+.rules-table tr + tr { border-top: 1px solid var(--border); }
+.rules-sup { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rules-sup li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+#rules-confirm { margin-top: 10px; }
+#rules-panel[hidden], #ai-service-panel[hidden] { display: none; }

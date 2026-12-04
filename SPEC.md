@@ -60,7 +60,7 @@ Conflict example: baseline "Submit request", proposed "Send request", design now
 | `AI_SAVE` | UI → sandbox | `{entries, guidelineVersion}` | Upsert results; persisted in chunks; AI markers resync |
 | `AI_SET` | UI → sandbox | `{nodeId, decision}` | active / dismissed / used |
 | `AI_CLEAR` | UI → sandbox | — | Delete stored AI results (replies `AI_DATA`) |
-| `RULES_GET` / `RULES_DATA` | UI → sandbox / sandbox → UI | — / `{state:{stored,meta,suppressions}}` | Load the stored guideline rule set (§22). No UI handler until Phase B4 |
+| `RULES_GET` / `RULES_DATA` | UI → sandbox / sandbox → UI | — / `{state:{stored,meta,suppressions}}` | Load the stored guideline rule set (§22); handled by `src/ui/rules.ts` |
 | `RULES_SAVE` | UI → sandbox | `{stored, summary, confirmed}` | Replace the rule set. Without `confirmed`, a replacement that would invalidate work is not written and `RULES_IMPACT` is sent |
 | `RULES_IMPACT` | sandbox → UI | `{guidelineVersion, impact}` | What replacing would invalidate: open suggestions, dismissals, orphaned suppressions |
 | `RULES_SUPPRESS` | UI → sandbox | `{ruleId, suppressed}` | Suppress or restore one rule (stored apart from the rules) |
@@ -348,7 +348,7 @@ Other caps: canvas markers 3,000 (reported), apply batch 500, file health check 
 
 **Verified:** build and typecheck; headless tests (`tests/ai.test.ts`, `tests/ai.sandbox.test.ts`: contract validation, every mock response kind, batching, partial failure, timeout, cancel, cache planning, storage round trip, eviction, markers, clustering, provenance); the UI in a browser harness with a faked sandbox (list tag, detail block, Use suggestion, mixed and timeout/cancel states). **Not verified in Figma:** canvas markers and clustering with real nodes, plugin-data limits at several thousand suggestions, and any real service (CORS from the plugin iframe, latency, the manifest domain).
 
-## 22. Guideline rule set (Phase B3, not yet reachable from the UI)
+## 22. Guideline rule set (0.19.0)
 
 The local-rules provider runs rules parsed from uploaded guideline Markdown (convention `provisional-v0`, docs/guidelines-convention-provisional-v0.md). This section covers how they are kept.
 
@@ -358,3 +358,9 @@ The local-rules provider runs rules parsed from uploaded guideline Markdown (con
 - **Replacing** needs confirmation only when the new guideline version would invalidate work: open or dismissed suggestions made under the current version, or suppressions whose rule is gone. The first upload, and an upload with the same version, never ask. The check runs in the sandbox, so the UI cannot skip it by accident: without `confirmed`, nothing is written.
 - **Clearing** removes the rules and meta, keeps suppressions.
 - Damaged chunks lose only their own rules; they never stop the plugin.
+
+**UI (`src/ui/rules.ts`, Settings → Guidance source).** `Settings.guidanceSource` = `service` (default) or `rules`. With `rules`, `ui/ai.ts` builds `rulesProvider` from `activeRules(stored, suppressions)` and stamps results with `effectiveVersion` (guideline version plus a short mark of the suppressed rules, so suppressing or restoring marks earlier results outdated). If no rule set is stored, Analyze says so instead of failing. Uploading reads a zip (or .md files) in the window with `fflate`, parses with the shared analyzer (`buildRuleSet`), and sends `RULES_SAVE`; `RULES_IMPACT` opens an inline confirmation. The full report can be downloaded only from the parse in the current session (the source files are not kept).
+
+**Left out of the stored set.** A rule a validation *error* points at (a pattern that matches everything, a replacement that still contains its trigger, rules that undo each other, conflicting rules) is not stored: running it would give wrong suggestions. Warnings do not exclude. `summary.excluded` says how many; the report lists them. (`rules.json` from the command line lists every valid rule; the plugin loads only those without errors.)
+
+**Wording.** `AiEntry.source` is absent for the content review service and `"rules"` for a local rule; the detail box title, row tag, "Proposal source" line (`ProposalSource.kind` `ai` / `rule`) and the "Use suggestion" hint follow the entry, not the current setting. Canvas markers and the cluster popup say plain "Suggestion".

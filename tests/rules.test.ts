@@ -69,3 +69,35 @@ test("renaming a section orphans suppressions: same version, but the confirmatio
   assert.equal(i.renamed, 1);
   assert.equal(i.needsConfirm, true);
 });
+
+import { effectiveVersion } from "../src/shared/ruleSet.ts";
+import { makeEntry, unpackChunk, packEntries } from "../src/shared/aiState.ts";
+import { applyPatch, createRecord, parseRecord, serializeRecord } from "../src/shared/ledger.ts";
+
+test("effective version changes with suppressions and ignores ids that are not in the set", () => {
+  const a = A.rules[0]!.id, b = A.rules[1]!.id;
+  assert.equal(effectiveVersion(A, []), A.guidelineVersion);
+  assert.equal(effectiveVersion(A, [sup("gone")]), A.guidelineVersion);
+  const v1 = effectiveVersion(A, [sup(a)]), v2 = effectiveVersion(A, [sup(a), sup(b)]);
+  assert.notEqual(v1, A.guidelineVersion);
+  assert.notEqual(v1, v2);
+  assert.equal(effectiveVersion(A, [sup(b), sup(a)]), v2); // order does not matter
+});
+
+test("an entry made by a rule keeps its source through storage; an AI entry has none", () => {
+  const d = { nodeId: "1:1", text: "Log in", nodeName: "n", screenId: "", screenName: "", screenContext: "", parentName: "p", pageName: "P", locationPath: [], location: "P", flags: { hidden: false, locked: false, insideInstance: false, missingFont: false, mixedFonts: false, boundToVariable: false } };
+  const o = { kind: "suggestion" as const, suggestion: "Sign in", reason: "r", guidance: [{ file: "g.md" }], confidence: "high" as const };
+  const back = unpackChunk(packEntries([makeEntry(d, o, "v", "t", "rules"), makeEntry({ ...d, nodeId: "1:2" }, o, "v", "t")])[0]!);
+  assert.equal(back[0]!.source, "rules");
+  assert.equal(back[1]!.source, undefined);
+});
+
+test("'Use suggestion' from a rule is recorded as a guideline-rule proposal and survives storage", () => {
+  const d = { nodeId: "1:1", text: "Log in", nodeName: "n", screenId: "", screenName: "", screenContext: "", parentName: "p", pageName: "P", locationPath: [], location: "P", flags: { hidden: false, locked: false, insideInstance: false, missingFont: false, mixedFonts: false, boundToVariable: false } };
+  const base = createRecord(d, { id: "cb_1", now: "t0", reviewer: "Z" });
+  const next = applyPatch(base, { proposedCopy: "Sign in", aiSource: { guidelineVersion: "v", kind: "rule" } }, "t1", "Z");
+  assert.equal(next.proposalSource?.kind, "rule");
+  assert.equal(parseRecord(serializeRecord(next))?.proposalSource?.kind, "rule");
+  assert.equal(applyPatch(base, { proposedCopy: "Sign in", aiSource: { guidelineVersion: "v" } }, "t1", "Z").proposalSource?.kind, "ai");
+  assert.equal(applyPatch(next, { proposedCopy: "Other" }, "t2", "Z").proposalSource, undefined);
+});

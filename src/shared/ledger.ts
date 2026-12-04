@@ -108,7 +108,7 @@ export function parseRecord(json: string): ReviewRecord | null {
     status,
     appliedCopy,
     followUp,
-    ...(isObj(o.proposalSource) && o.proposalSource.kind === "ai" && str(o.proposalSource.acceptedBy) && str(o.proposalSource.at) ? { proposalSource: { kind: "ai" as const, acceptedBy: o.proposalSource.acceptedBy, at: o.proposalSource.at, guidelineVersion: str(o.proposalSource.guidelineVersion) ? o.proposalSource.guidelineVersion : null } } : {}),
+    ...(isObj(o.proposalSource) && (o.proposalSource.kind === "ai" || o.proposalSource.kind === "rule") && str(o.proposalSource.acceptedBy) && str(o.proposalSource.at) ? { proposalSource: { kind: o.proposalSource.kind as "ai" | "rule", acceptedBy: o.proposalSource.acceptedBy, at: o.proposalSource.at, guidelineVersion: str(o.proposalSource.guidelineVersion) ? o.proposalSource.guidelineVersion : null } } : {}),
     ...(Array.isArray(o.revHistory) ? { revHistory: o.revHistory.filter((h): h is { rev: string; proposedCopy: string; status: string; notes: string } => !!h && str(h.rev) && str(h.proposedCopy) && str(h.status) && str(h.notes)) } : {}),
     ...(str(o.importBatchId) ? { importBatchId: o.importBatchId, importedAt: str(o.importedAt) ? o.importedAt : null, importRow: typeof o.importRow === "number" ? o.importRow : null } : {}),
     syncState: o.syncState as SyncState,
@@ -150,10 +150,10 @@ export function applyPatch(r: ReviewRecord, p: RecordPatch, now: string, reviewe
     const rev = recordRev(r);
     if (!revHistory?.some((h) => h.rev === rev)) revHistory = [...(revHistory ?? []), { rev, proposedCopy: r.proposedCopy, status: r.status, notes: r.notes }].slice(-REV_HISTORY);
   }
-  // A proposal written any way other than "Use suggestion" no longer comes from the AI.
+  // A proposal written any way other than "Use suggestion" no longer comes from a suggestion.
   const { proposalSource: _old, ...rest } = r;
   const proposalSource = proposedCopy === "" ? undefined : proposedCopy !== r.proposedCopy
-    ? (p.aiSource ? { kind: "ai" as const, acceptedBy: reviewer || r.reviewer, at: now, guidelineVersion: p.aiSource.guidelineVersion } : undefined)
+    ? (p.aiSource ? { kind: p.aiSource.kind ?? ("ai" as const), acceptedBy: reviewer || r.reviewer, at: now, guidelineVersion: p.aiSource.guidelineVersion } : undefined)
     : r.proposalSource;
   return {
     ...rest,

@@ -2,8 +2,9 @@ import { UI } from "../shared/config.ts";
 import type { HistoryEntry } from "../shared/history.ts";
 import { MARKER_COLOR, MARKER_KINDS, MARKER_LABEL, MARKER_MEANING, type MarkerFilter } from "../shared/markers.ts";
 import { initAi } from "./ai.ts";
+import { initRules } from "./rules.ts";
 import { MOCK_MODES, MOCK_MODE_LABEL, sanitizeMockMode } from "../shared/mockService.ts";
-import { sanitizeEndpoint } from "../shared/aiConfig.ts";
+import { sanitizeEndpoint, sanitizeSource } from "../shared/aiConfig.ts";
 import { AI_MARKER, AI_MARKER_LABEL, kindLabel } from "../shared/markers.ts";
 import { initHealth } from "./health.ts";
 import { initIo } from "./io.ts";
@@ -47,7 +48,7 @@ let hasScanned = false;
 let selectionCount = 0;
 let selectionNames: string[] = [];
 let readOnly = false;
-let settings: Settings = { reviewerName: "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false, aiEndpoint: "", aiMockMode: "normal", aiShowLow: false };
+let settings: Settings = { reviewerName: "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false, aiEndpoint: "", aiMockMode: "normal", aiShowLow: false, guidanceSource: "service" };
 let uiState: UiState = { lastNodeId: null, scope: "auto", colSplit: SPLIT.default };
 let gotContext = false, gotSettings = false, gotUiState = false, autoScanned = false;
 let scanning = false;
@@ -72,6 +73,13 @@ const undo = new UndoStack<{ nodeId: string; prev: RecordPatch }>(UNDO_LIMIT);
 const shadow = new Map<string, Shadow>();
 
 /** AI suggestions: separate state from review statuses. "Use suggestion" is the only bridge, and it goes through the normal save path. */
+const rules = initRules({
+  readOnly: () => readOnly,
+  send: (m) => send(m),
+  toast: (m) => toast(m),
+  changed: () => { onAiChanged([]); renderChips(); }, // new or removed rules, or a suppression: results may now be outdated
+});
+
 const ai = initAi({
   items: () => items,
   inList: () => visible,
@@ -81,7 +89,8 @@ const ai = initAi({
   send: (m) => send(m),
   toast: (m) => toast(m),
   changed: (ids) => onAiChanged(ids),
-  use: (d, text, gv) => useAiSuggestion(d, text, gv),
+  use: (d, text, gv, src) => useAiSuggestion(d, text, gv, src),
+  rules: () => rules.state(),
   closeTools: () => { toolsPop(false); if (document.getElementById("start-card") && hasScanned) setState(null); }, // from the overview: back to the list to watch progress
   filterToggled: () => { const before = visible; renderChips(); renderList(); reconcileSelection(before); markSelected(); },
 });
@@ -99,11 +108,11 @@ function onAiChanged(ids: string[]) {
 }
 
 /** The bridge from AI to review: the suggestion becomes the proposal (status Proposed). It is never approved or applied from here. */
-function useAiSuggestion(d: DiscoveredText, text: string, gv: string | null) {
+function useAiSuggestion(d: DiscoveredText, text: string, gv: string | null, source: "ai" | "rule") {
   if (readOnly || d.nodeId !== selectedId) return;
   const ta = document.getElementById("proposed") as HTMLTextAreaElement | null;
   const had = (shadow.get(d.nodeId)?.proposedCopy ?? d.record?.proposedCopy ?? "") !== "";
-  queueSave({ proposedCopy: normalizeProposal(text, d.text, isAppliedItem(d)), aiSource: { guidelineVersion: gv } }, true);
+  queueSave({ proposedCopy: normalizeProposal(text, d.text, isAppliedItem(d)), aiSource: { guidelineVersion: gv, kind: source } }, true);
   if (ta) ta.value = text;
   ai.setDecision(d.nodeId, "used");
   refreshDerived();
@@ -232,7 +241,7 @@ function collapsible(title: string, sub: string, body: HTMLElement[]): HTMLEleme
 /** Overview block: bulk AI analysis (the same controls as in the Review tools popup). */
 function aiTool(): HTMLElement {
   const host = el("div", "scan-area ai-tools");
-  return collapsible("Analyze with AI", "Get suggestions for scanned items.", [el("div", "hint", "Scan first. Suggestions are drafts: you decide what becomes a proposal."), host]);
+  return collapsible(ai.useRules() ? "Check guideline rules" : "Analyze with AI", ai.useRules() ? "Check scanned items against your uploaded rules." : "Get suggestions for scanned items.", [el("div", "hint", "Scan first. Suggestions are drafts: you decide what becomes a proposal."), host]);
 }
 
 function ioTool(): HTMLElement {
@@ -412,9 +421,10 @@ function fillRow(btn: HTMLElement, d: DiscoveredText) {
   const top = el("span", "top");
   top.append(el("span", "ctext", d.text === "" ? "(empty)" : d.text.replace(/\s*\n\s*/g, " ↵ ")));
   const av = ai.isAnalyzing(d.nodeId) ? "analyzing" : ai.view(d);
-  if (av === "suggestion") { const t = el("span", "ai-tag", "✦ AI"); t.title = "Has an AI suggestion"; top.append(t); }
+  const byRule = ai.isRuleEntry(d.nodeId);
+  if (av === "suggestion") { const t = el("span", "ai-tag", byRule ? "✦ Rule" : "✦ AI"); t.title = byRule ? "Has a suggestion from a guideline rule" : "Has an AI suggestion"; top.append(t); }
   else if (av === "analyzing") { const t = el("span", "ai-tag busy", "…"); t.title = "Analyzing"; top.append(t); }
-  else if (av === "failed") { const t = el("span", "ai-tag warn", "AI ✕"); t.title = "AI analysis failed"; top.append(t); }
+  else if (av === "failed") { const t = el("span", "ai-tag warn", byRule ? "Rule ✕" : "AI ✕"); t.title = byRule ? "The rule check failed" : "AI analysis failed"; top.append(t); }
   top.append(el("span", `pill ${st}`, DISPLAY_LABEL[st]));
   btn.replaceChildren(top, el("span", "cloc", `${d.parentName} / ${d.nodeName}`));
 }
@@ -445,7 +455,7 @@ function renderChips() {
   updateRecentUi();
   const sel = $<HTMLSelectElement>("filter-select");
   sel.replaceChildren(...FILTER_DEFS.map(([f, label]) => { const o = el("option", "", `${label} (${c[f]})`); o.value = f; return o; }));
-  const aiOpt = el("option", "", `AI suggestions (${ai.counts().suggestions})`); // independent of review status, listed with the filters
+  const aiOpt = el("option", "", `${ai.useRules() ? "Guideline rule suggestions" : "AI suggestions"} (${ai.counts().suggestions})`); // independent of review status, listed with the filters
   aiOpt.value = "ai";
   sel.append(aiOpt);
   sel.value = ai.aiOnly ? "ai" : filter;
@@ -1178,7 +1188,7 @@ function refreshDerived() {
 
 /** Application and issues, plus a quiet provenance note when the record came from a CSV import. */
 function factsText(r: ReviewRecord | undefined): string {
-  const src = r?.proposalSource ? ` · Proposal source: AI suggestion, accepted by ${r.proposalSource.acceptedBy || "a reviewer"}` : "";
+  const src = r?.proposalSource ? ` · Proposal source: ${r.proposalSource.kind === "rule" ? "Guideline rule" : "AI suggestion"}, accepted by ${r.proposalSource.acceptedBy || "a reviewer"}` : "";
   const base = r ? `Application: ${APPLICATION_LABEL[getApplicationState(r)]} · Issues: ${ISSUE_LABEL[getIssueState(r, { sync: r.syncState })]}` : "Application: Not applied · Issues: None";
   const at = r?.importedAt ? new Date(r.importedAt) : null;
   return (at && !Number.isNaN(at.getTime()) ? `${base} · Imported ${at.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}` : base) + src;
@@ -1326,6 +1336,9 @@ function openSettings() {
   $<HTMLInputElement>("ai-endpoint").value = settings.aiEndpoint;
   $<HTMLSelectElement>("ai-mock-mode").value = settings.aiMockMode;
   $<HTMLInputElement>("ai-show-low").checked = settings.aiShowLow;
+  $<HTMLSelectElement>("guidance-source").value = settings.guidanceSource;
+  showSource(settings.guidanceSource);
+  rules.render();
   $("ai-mock-row").hidden = settings.aiEndpoint !== "";
   $("settings-msg").textContent = "";
   show("settings");
@@ -1551,6 +1564,7 @@ function onMessage(m: SandboxToUi) {
       version = m.version;
       showVersion();
       send({ type: "AI_GET" });
+      send({ type: "RULES_GET" });
       $("readonly-note").hidden = !m.readOnly;
       refreshControls();
       if (!hasScanned) showStart();
@@ -1570,7 +1584,7 @@ function onMessage(m: SandboxToUi) {
       break;
     case "SETTINGS":
       if (!gotSettings) filter = m.settings.markerFilter; // restore the last filter (it also drives the canvas dots)
-      settings = m.settings;
+      { const sourceChanged = gotSettings && settings.guidanceSource !== m.settings.guidanceSource; settings = m.settings; if (sourceChanged) { renderOverview(); ai.renderBar(); onAiChanged([]); } } // wording follows the source
       gotSettings = true;
       $<HTMLInputElement>("skip-reviewed").checked = settings.skipApproved;
       if (view === "settings") $("settings-msg").textContent = "Settings saved.";
@@ -1659,13 +1673,19 @@ function onMessage(m: SandboxToUi) {
     case "AI_DATA":
       ai.onData(m);
       break;
+    case "RULES_DATA":
+      rules.onData(m);
+      break;
+    case "RULES_IMPACT":
+      rules.onImpact(m);
+      break;
     case "MARKERS_STATE":
       $("marker-msg").textContent = m.error
         ? `Indicators could not be updated: ${m.error}`
         : !m.enabled ? "" : [
           m.shown === 0 ? "No indicators on this page yet." : `${m.shown} indicator${m.shown === 1 ? "" : "s"} on this page${m.attention ? ` · ${m.attention} need attention` : ""}`,
           m.filteredOut ? `${m.filteredOut} hidden by the “${FILTER_DEFS.find(([f]) => f === m.filter)?.[1] ?? m.filter}” filter or Skip approved (choose All items and turn Skip approved off to show every status)` : "",
-          m.ai ? `${m.ai} AI suggestion marker${m.ai === 1 ? "" : "s"}` : "",
+          m.ai ? `${m.ai} suggestion marker${m.ai === 1 ? "" : "s"}` : "",
           m.unplaced ? `${m.unplaced} on hidden layers` : "",
           m.capped ? `${m.capped.toLocaleString()} more reviewed layers have no indicator (canvas limit reached; use filters or Skip approved)` : "",
         ].filter(Boolean).join(" · ");
@@ -1756,6 +1776,7 @@ function onMessage(m: SandboxToUi) {
       document.getElementById("save-indicator")?.replaceChildren("This layer no longer exists, so nothing was saved.");
       break;
     case "ERROR":
+      if (m.context?.startsWith("RULES_")) { rules.failed(m.message); toast(m.message); break; }
       if (m.context?.startsWith("AI_")) { toast(m.message); break; } // AI storage problems never disturb the review screen
       endScan();
       if (applying) {
@@ -1898,11 +1919,14 @@ $("save-settings").addEventListener("click", () =>
       aiEndpoint: sanitizeEndpoint($<HTMLInputElement>("ai-endpoint").value),
       aiMockMode: sanitizeMockMode($<HTMLSelectElement>("ai-mock-mode").value),
       aiShowLow: $<HTMLInputElement>("ai-show-low").checked,
+      guidanceSource: sanitizeSource($<HTMLSelectElement>("guidance-source").value),
     },
   }));
 $<HTMLSelectElement>("ai-mock-mode").replaceChildren(...MOCK_MODES.map((m) => { const o = el("option", "", MOCK_MODE_LABEL[m]); o.value = m; return o; }));
 $<HTMLInputElement>("ai-endpoint").addEventListener("input", (e) => { $("ai-mock-row").hidden = (e.target as HTMLInputElement).value.trim() !== ""; });
-$("ai-clear").addEventListener("click", () => { ai.cancel(); ai.clear(); toast("AI suggestions cleared. Review statuses are unchanged."); });
+$("ai-clear").addEventListener("click", () => { ai.cancel(); ai.clear(); toast("Stored suggestions cleared. Review statuses are unchanged."); });
+function showSource(v: string) { $("rules-panel").hidden = v !== "rules"; $("ai-service-panel").hidden = v === "rules"; }
+$<HTMLSelectElement>("guidance-source").addEventListener("change", (e) => showSource((e.target as HTMLSelectElement).value));
 $<HTMLInputElement>("search").addEventListener("input", (e) => { query = (e.target as HTMLInputElement).value.trim(); renderList(); markSelected(); });
 $<HTMLInputElement>("skip-reviewed").addEventListener("change", (e) => setSkipApproved((e.target as HTMLInputElement).checked));
 document.addEventListener("keydown", onKeyDown, true); // capture: run before any control handles the key

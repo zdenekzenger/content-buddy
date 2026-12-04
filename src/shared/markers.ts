@@ -48,7 +48,8 @@ export function markerShown(kind: MarkerKind | null, f: MarkerFilter, skipApprov
 /** AI suggestion markers are their own kind: a different colour and shape from the status dots, never a status. */
 export type PtKind = MarkerKind | "ai";
 export const AI_MARKER = { r: 0.051, g: 0.576, b: 0.529, hex: "#0D9388" };
-export const AI_MARKER_LABEL = "AI suggestion";
+/** Neutral on purpose: the same marker is drawn for a suggestion from a guideline rule and for one from the AI service. */
+export const AI_MARKER_LABEL = "Suggestion";
 export const kindLabel = (k: PtKind): string => (k === "ai" ? AI_MARKER_LABEL : MARKER_LABEL[k]);
 
 export const MARKER_GROUP_NAME = "Content Buddy markers";

@@ -62,7 +62,7 @@ test("an active suggestion gets a rounded-square AI marker; nothing else does", 
   saveAi([entry("1:1", "Click here"), entry("1:2", "Fine", { kind: "none" })], "v1");
   await settle();
   assert.equal(aiMarkers().length, 1);
-  assert.match(aiMarkers()[0]!.name, /AI suggestion/);
+  assert.match(aiMarkers()[0]!.name, /Suggestion/);
   assert.equal(aiMarkers()[0]!.getSharedPluginData("", "mk"), "ai:1:1");
   assert.ok(posted.some((m) => m.type === "MARKERS_STATE" && (m as unknown as { ai: number }).ai === 1));
 });
@@ -135,7 +135,7 @@ test("an AI marker sits beside, not on, the status marker of the same layer, and
   (globalThis as unknown as { figma: { viewport: { zoom: number } } }).figma.viewport.zoom = 1;
 });
 
-test("a cluster of several layers counts layers, lists each layer once and names the AI suggestion", async () => {
+test("a cluster of several layers counts layers, lists each layer once and names the suggestion", async () => {
   addText("1:4", "Other", 104, 100); // close to 1:1 on screen
   saveAi([entry("1:4", "Other")], "v1");
   await settle();
@@ -149,7 +149,7 @@ test("a cluster of several layers counts layers, lists each layer once and names
   assert.ok(hit && hit.kind === "cluster");
   if (hit && hit.kind === "cluster") {
     assert.equal(hit.members.length, 2);
-    assert.ok(hit.members.find((m) => m.nodeId === "1:1")!.sub.includes("AI suggestion"));
+    assert.ok(hit.members.find((m) => m.nodeId === "1:1")!.sub.includes("Suggestion"));
   }
   find("1:4")!.remove();
   saveAi([entry("1:4", "Other", { kind: "none" })], "v1");

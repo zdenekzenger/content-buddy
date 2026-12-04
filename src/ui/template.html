@@ -243,6 +243,27 @@
             <span class="hint" style="display:block">Show a colored dot beside each reviewed layer on the canvas while the plugin is open. They are removed when you close it and come back next time. The colors are explained on the Help page. Turning this off keeps all review records.</span>
           </span>
         </label>
+        <h3 class="h3" style="margin-top:20px">Guidance source</h3>
+        <div class="hint">Where suggestions come from. Suggestions are always drafts: you decide what becomes a proposal, and nothing changes in the design.</div>
+        <label class="label" for="guidance-source" style="margin-top:10px">Source</label>
+        <select id="guidance-source" class="field">
+          <option value="service">Content review service (AI)</option>
+          <option value="rules">Local guideline rules (uploaded Markdown)</option>
+        </select>
+        <div id="rules-panel" hidden>
+          <div class="hint" style="margin-top:8px">Rules come from your guideline Markdown files. They are read and checked in this window; nothing is sent anywhere. Uploading applies at once, not on Save settings, and the rules are stored in this Figma file so everyone who opens it shares them.</div>
+          <div id="rules-status" class="hint" style="margin-top:8px"></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="rules-upload">Upload guidelines (.zip or .md)…</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="rules-remove">Remove</button>
+          </div>
+          <input type="file" id="rules-file" hidden multiple accept=".zip,.md,.markdown,application/zip">
+          <div class="hint" id="rules-msg" role="status" aria-live="polite"></div>
+          <div class="ai-block" id="rules-confirm" hidden></div>
+          <div id="rules-coverage"></div>
+          <div id="rules-suppressed"></div>
+        </div>
+        <div id="ai-service-panel">
         <h3 class="h3" style="margin-top:20px">AI suggestions</h3>
         <div class="hint">“Analyze with AI” sends the copy of the items you choose, plus layer type, component name and screen name, to a content review service. It never changes your design and never approves anything. Content Buddy stores no credentials for it.</div>
         <label class="label" for="ai-endpoint" style="margin-top:10px">Service URL</label>
@@ -253,13 +274,14 @@
           <select id="ai-mock-mode" class="field"></select>
           <div class="hint">For trying the Review screens without a real service: normal answers, partial failures, a failing second request, or no answer at all.</div>
         </div>
+        </div>
         <label class="check" style="margin-top:12px">
           <input type="checkbox" id="ai-show-low">
           <span>Show low-confidence suggestions
             <span class="hint" style="display:block">Off by default: weak or ambiguous matches stay hidden from the list, the detail view and the canvas.</span>
           </span>
         </label>
-        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear" style="margin-top:10px">Clear AI suggestions</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="ai-clear" style="margin-top:10px">Clear stored suggestions</button>
         <div class="hint">Removes stored suggestions only. Review statuses and proposals are not touched.</div>
         <h3 class="h3" style="margin-top:20px">Backups</h3>
         <label class="check">

@@ -481,15 +481,15 @@ export function markerSelection(): MarkerHit | null {
       const p = points.get(id);
       if (!p) continue;
       const same = members.find((x) => x.nodeId === id.slice(3));
-      if (same) same.sub = [same.sub, "AI suggestion"].filter(Boolean).join(" · "); // one row per layer
-      else members.push({ recordId: id, nodeId: id.slice(3), label: p.title, sub: "AI suggestion", marker: "ai" });
+      if (same) same.sub = [same.sub, "Suggestion"].filter(Boolean).join(" · "); // one row per layer
+      else members.push({ recordId: id, nodeId: id.slice(3), label: p.title, sub: "Suggestion", marker: "ai" });
       continue;
     }
     const rec = ledger.byId.get(id);
     if (!rec) continue;
     const p = points.get(id);
     const dup = members.find((x) => x.nodeId === rec.nodeId); // its AI marker came first in the id list
-    if (dup) { dup.recordId = id; dup.marker = p?.kind ?? null; dup.sub = [[rec.parentName, rec.locationPath[0]].filter(Boolean).join(" · "), "AI suggestion"].filter(Boolean).join(" · "); continue; }
+    if (dup) { dup.recordId = id; dup.marker = p?.kind ?? null; dup.sub = [[rec.parentName, rec.locationPath[0]].filter(Boolean).join(" · "), "Suggestion"].filter(Boolean).join(" · "); continue; }
     members.push({ recordId: id, nodeId: rec.nodeId, label: p?.title || rec.baselineCopy || rec.nodeName, sub: [rec.parentName, rec.locationPath[0]].filter(Boolean).join(" · "), marker: p?.kind ?? null });
   }
   return members.length ? { kind: "cluster", members } : null;

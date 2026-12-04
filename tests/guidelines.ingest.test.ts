@@ -60,3 +60,23 @@ test("the same content in a different zip order or with extra prose has the same
   const v = (files: Record<string, string>) => { const r = ingestZip(zip(files)); return buildRuleSet(r.files).stored.guidelineVersion; };
   assert.equal(v({ "a.md": TERMS, "b.md": "# B\n\nProse.\n" }), v({ "b.md": "# B\n\nOther prose.\n", "a.md": TERMS }));
 });
+
+test("rules that a validation error points at are left out of the stored set; warnings do not exclude", () => {
+  const md = "# G\n\n## T\n\n| Don't use | Use |\n|---|---|\n| Log in | Sign in |\n| Cancel | Cancel request |\n| Foo | Bar |\n| Foo | Baz |\n";
+  const r = ingestFiles([{ name: "g.md", text: md }]);
+  const b = buildRuleSet(r.files);
+  const triggers = b.stored.rules.map((x) => x.trigger);
+  assert.ok(triggers.includes("Log in"));
+  assert.ok(!triggers.includes("Cancel")); // rewrites its own output
+  assert.ok(!triggers.includes("Foo")); // conflicting
+  assert.ok((b.summary.excluded ?? 0) >= 3);
+  assert.equal(b.summary.rules, b.stored.rules.length);
+  assert.equal(applyRules("Cancel", b.stored.rules), null);
+});
+
+test("an empty-matching regex block never reaches the engine", () => {
+  const md = "# G\n\n## R\n\n```cb-rule\ntype: regex\npattern: .*\nreplacement: x\n```\n\n| Don't use | Use |\n|---|---|\n| Log in | Sign in |\n";
+  const b = buildRuleSet(ingestFiles([{ name: "g.md", text: md }]).files);
+  assert.equal(applyRules("Log in", b.stored.rules)?.suggestion, "Sign in");
+  assert.equal(applyRules("Save", b.stored.rules), null);
+});

@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
-import { analyze } from "./analyze.ts";
+import { analyze, guidelineVersionOf, type Analysis } from "./analyze.ts";
 import type { RuleSetSummary, StoredRules } from "./stored.ts";
 
 export type { RuleSetSummary };
@@ -83,13 +83,19 @@ export function ingestZip(bytes: Uint8Array): Ingested {
   return bound(list, skipped);
 }
 
-export interface RuleSetBuild { stored: StoredRules; summary: RuleSetSummary }
+export interface RuleSetBuild { stored: StoredRules; summary: RuleSetSummary; /** Kept in memory by the UI for the report download; never posted. */ analysis: Analysis }
 
-/** Parse the files into the rule set the plugin will store, plus a summary for the Settings page. */
+/**
+ * Parse the files into the rule set the plugin will store, plus a summary for the Settings page.
+ * A rule that a validation ERROR points at (matches everything, rewrites its own output, undoes another rule) is left
+ * out: running it would produce wrong suggestions. The report still lists it. Warnings do not exclude a rule.
+ */
 export function buildRuleSet(files: readonly GuidelineFile[], skipped: readonly Skipped[] = []): RuleSetBuild {
   const a = analyze([...files]);
-  const stored: StoredRules = { convention: a.convention, guidelineVersion: a.guidelineVersion, rules: a.rules.map((r) => ({ id: r.id, kind: r.kind, trigger: r.trigger, replacement: r.replacement, caseSensitive: r.caseSensitive, wholeWord: r.wholeWord, confidence: r.confidence, file: r.source.file, section: r.source.section, line: r.source.line })) };
+  const blocked = new Set(a.findings.filter((f) => f.severity === "error").flatMap((f) => f.ruleIds));
+  const kept = a.rules.filter((r) => !blocked.has(r.id));
+  const stored: StoredRules = { convention: a.convention, guidelineVersion: guidelineVersionOf(kept), rules: kept.map((r) => ({ id: r.id, kind: r.kind, trigger: r.trigger, replacement: r.replacement, caseSensitive: r.caseSensitive, wholeWord: r.wholeWord, confidence: r.confidence, file: r.source.file, section: r.source.section, line: r.source.line })) };
   const errors = a.findings.filter((f) => f.severity === "error").length;
   const { structured, candidates, judgment, invalid, unknown, ruleHealth } = a.metrics;
-  return { stored, summary: { convention: a.convention, guidelineVersion: a.guidelineVersion, files: files.length, units: a.metrics.units, rules: a.rules.length, referenceRows: a.metrics.referenceRows, metrics: { structured, candidates, judgment, invalid, unknown, ruleHealth }, errors, warnings: a.findings.length - errors, skipped: [...skipped] } };
+  return { stored, analysis: a, summary: { convention: a.convention, guidelineVersion: stored.guidelineVersion, files: files.length, units: a.metrics.units, rules: kept.length, excluded: a.rules.length - kept.length, referenceRows: a.metrics.referenceRows, metrics: { structured, candidates, judgment, invalid, unknown, ruleHealth }, errors, warnings: a.findings.length - errors, skipped: [...skipped] } };
 }

@@ -53,7 +53,8 @@ export interface ReviewRecord {
 }
 
 export interface ProposalSource {
-  kind: "ai";
+  /** "ai": a suggestion from the content review service. "rule": from a local guideline rule. */
+  kind: "ai" | "rule";
   acceptedBy: string;
   at: string;
   guidelineVersion: string | null;
@@ -127,7 +128,11 @@ export interface Settings {
   aiMockMode: MockMode;
   /** Show suggestions the service marked low confidence. Off by default. */
   aiShowLow: boolean;
+  /** Where suggestions come from: the content review service (AI), or local rules parsed from uploaded guideline Markdown. */
+  guidanceSource: GuidanceSource;
 }
+
+export type GuidanceSource = "service" | "rules";
 
 /** Per-user position and view state, restored when the plugin reopens. */
 export interface UiState {
@@ -143,7 +148,7 @@ export interface RecordPatch {
   status?: ReviewStatus;
   notes?: string;
   /** Set only by "Use suggestion": the proposal text came from an AI suggestion. */
-  aiSource?: { guidelineVersion: string | null };
+  aiSource?: { guidelineVersion: string | null; kind?: "ai" | "rule" };
 }
 
 export type ConflictAction = "keep_proposal" | "keep_design" | "dismiss";

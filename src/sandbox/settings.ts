@@ -1,6 +1,6 @@
 import type { Settings, UiState } from "../shared/types.ts";
 import { sanitizeMockMode } from "../shared/mockService.ts";
-import { sanitizeEndpoint } from "../shared/aiConfig.ts";
+import { sanitizeEndpoint, sanitizeSource } from "../shared/aiConfig.ts";
 import { sanitizeMarkerFilter } from "../shared/markers.ts";
 import { sanitizeSplit, SPLIT } from "../shared/layout.ts";
 
@@ -10,7 +10,7 @@ const UI_KEY = "cb.ui.v1";
 const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
 
 export async function loadSettings(): Promise<Settings> {
-  const defaults: Settings = { reviewerName: figma.currentUser?.name ?? "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false, aiEndpoint: "", aiMockMode: "normal", aiShowLow: false };
+  const defaults: Settings = { reviewerName: figma.currentUser?.name ?? "", includeInstanceText: false, autoScan: true, followSelection: true, canvasSelect: true, showMarkers: true, markerFilter: "all", skipApproved: true, backupAfterImport: false, backupOnClose: false, aiEndpoint: "", aiMockMode: "normal", aiShowLow: false, guidanceSource: "service" };
   try {
     const saved = (await figma.clientStorage.getAsync(KEY)) as Partial<Settings> | undefined;
     return {
@@ -27,6 +27,7 @@ export async function loadSettings(): Promise<Settings> {
       aiEndpoint: sanitizeEndpoint(saved?.aiEndpoint),
       aiMockMode: sanitizeMockMode(saved?.aiMockMode),
       aiShowLow: bool(saved?.aiShowLow, false),
+      guidanceSource: sanitizeSource(saved?.guidanceSource),
     };
   } catch {
     return defaults; // storage can throw; fall back rather than fail the plugin
@@ -48,6 +49,7 @@ export async function saveSettings(s: Settings): Promise<Settings> {
     aiEndpoint: sanitizeEndpoint(s.aiEndpoint),
     aiMockMode: sanitizeMockMode(s.aiMockMode),
     aiShowLow: s.aiShowLow === true,
+    guidanceSource: sanitizeSource(s.guidanceSource),
   };
   await figma.clientStorage.setAsync(KEY, clean);
   return clean;

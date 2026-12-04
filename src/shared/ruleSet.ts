@@ -1,3 +1,4 @@
+import { hash64 } from "../guidelines/hash.ts";
 import { compareBaseline, type RuleSetSummary, type StoredRule, type StoredRules } from "../guidelines/stored.ts";
 
 // The guideline rule set the plugin keeps in the Figma file, and the rules for replacing it. Pure: the sandbox does the
@@ -112,4 +113,14 @@ export function replaceImpact(prev: StoredRules | null, next: StoredRules, ai: r
     added: diff.added.length, removed: diff.removed.length, changed: diff.behaviorChanged.length,
     needsConfirm: openSuggestions + dismissed + orphanedSuppressions > 0,
   };
+}
+
+/**
+ * The version suggestions are stamped with. It is the guideline version, plus a short mark of which rules are suppressed:
+ * suppressing or restoring a rule changes what the engine says, so earlier results must read as outdated.
+ */
+export function effectiveVersion(stored: StoredRules, suppressions: readonly Suppression[]): string {
+  const live = new Set(stored.rules.map((r) => r.id));
+  const ids = suppressions.map((s) => s.ruleId).filter((id) => live.has(id)).sort();
+  return ids.length === 0 ? stored.guidelineVersion : `${stored.guidelineVersion}~${hash64(ids.join("|")).slice(0, 6)}`;
 }

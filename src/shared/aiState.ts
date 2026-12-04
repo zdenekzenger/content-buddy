@@ -17,6 +17,8 @@ export interface AiEntry {
   at: string;
   outcome: AiOutcome;
   decision: AiDecision;
+  /** Absent = the content review service (AI). "rules" = a local guideline rule. Decides the wording shown to the person. */
+  source?: "rules";
 }
 
 export interface AiMeta {
@@ -98,8 +100,8 @@ export function planRun(list: readonly DiscoveredText[], entries: ReadonlyMap<st
   return plan;
 }
 
-export function makeEntry(d: DiscoveredText, outcome: AiOutcome, guidelineVersion: string | null, now: string): AiEntry {
-  return { nodeId: d.nodeId, textHash: hashText(d.text), cacheKey: cacheKey(toReviewItem(d), guidelineVersion), guidelineVersion, at: now, outcome, decision: "active" };
+export function makeEntry(d: DiscoveredText, outcome: AiOutcome, guidelineVersion: string | null, now: string, source?: "rules"): AiEntry {
+  return { nodeId: d.nodeId, textHash: hashText(d.text), cacheKey: cacheKey(toReviewItem(d), guidelineVersion), guidelineVersion, at: now, outcome, decision: "active", ...(source ? { source } : {}) };
 }
 
 /* ───────────── persistence format: chunked JSON so no plugin-data entry nears the 100 kB limit ───────────── */
@@ -149,6 +151,7 @@ export function unpackChunk(json: string): AiEntry[] {
       at: typeof e.at === "string" ? e.at : "",
       outcome,
       decision: e.decision === "dismissed" || e.decision === "used" ? e.decision : "active",
+      ...(e.source === "rules" ? { source: "rules" as const } : {}),
     });
   }
   return out;
