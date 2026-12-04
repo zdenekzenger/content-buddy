@@ -1,0 +1,22 @@
+:root {
+  /* Citrus DS (Paylocity) chrome tokens, same values as Design System Buddy. */
+  --text: #242b33;
+  --muted: #5f656c;
+  --border: #e1e7ed;
+  --input-border: #bbc4cc;
+  --brand-bg: #e8eef3;
+  --solid: #242b33;
+  --btn-black: #000000;
+  --control-dark: #282b2e;
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --radius: 8px;
+  --focus: #0c8ce9;
+  --danger: #b3261e;
+  --danger-bg: #fdecea;
+  --warn-text: #9b6501;
+  --warn-bg: #fff4cc;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 13px;
+  color: var(--text);
+}

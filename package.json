@@ -1,0 +1,19 @@
+{
+  "name": "content-buddy",
+  "version": "0.5.0",
+  "private": true,
+  "description": "Figma plugin for reviewing and managing product microcopy",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "build": "npm run typecheck && node build/build.mjs",
+    "watch": "node build/build.mjs --watch",
+    "test": "node --test \"tests/*.test.ts\"",
+    "verify": "npm run build && npm test"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "1.143.0",
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

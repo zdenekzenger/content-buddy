@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Content Buddy</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+  <nav class="topnav" id="topnav" aria-label="Main">
+    <span class="ab-logo" aria-hidden="true">CB</span><span class="ab-ver" id="nav-version"></span>
+    <button type="button" class="topnav-tab active" data-tab="review" aria-current="page">Review</button>
+    <button type="button" class="topnav-tab" data-tab="io">Import &amp; Export</button>
+    <button type="button" class="topnav-tab" data-tab="settings">Settings</button>
+    <button type="button" class="topnav-tab" data-tab="help">Help</button>
+    <span style="flex:1"></span>
+    <span id="resize-controls">
+        <button type="button" class="icon-btn util-btn" id="btn-minimize" aria-label="Minimize to header" title="Minimize to header — see the canvas without closing the plugin"><span class="min-bar"></span></button>
+        <span class="size-presets">
+          <button type="button" class="icon-btn util-btn size-btn" data-size="s" title="Small (860×640)">S</button>
+          <button type="button" class="icon-btn util-btn size-btn" data-size="m" title="Medium (1040×720)">M</button>
+          <button type="button" class="icon-btn util-btn size-btn" data-size="l" title="Large (1280×860)">L</button>
+        </span>
+      </span>
+    <button type="button" class="icon-btn util-btn" id="btn-close" aria-label="Close Content Buddy" title="Close Content Buddy">×</button>
+  </nav>
+
+  <div class="main" id="main">
+    <!-- Review: two-column master-detail. Left: scope, search, list. Right: persistent editor. -->
+    <section id="view-list" class="view qr">
+      <div class="col-left" id="col-left">
+        <div id="readonly-note" class="banner warn" hidden>This editor is read-only. You can scan, but not change text.</div>
+        <div id="state" class="state" aria-live="polite"></div>
+
+        <div id="list-wrap" class="list-wrap" hidden>
+          <div class="rv-head">
+            <button type="button" class="crumb" id="back-overview"><span aria-hidden="true">←</span> <u>Review overview</u></button>
+            <h2 class="rv-title" id="rv-title"></h2>
+          </div>
+          <div class="screen-pick">
+            <select id="screen-select" class="field" aria-label="Screen"></select>
+          </div>
+          <div class="tools">
+            <input type="search" class="field" id="search" placeholder="Search copy…" aria-label="Search copy (Ctrl/⌘ F)">
+            <select id="filter-select" class="field compact" aria-label="Filter changes"></select>
+            <button type="button" class="icon-btn filter-btn" id="filter-btn" aria-label="Filters" aria-haspopup="true" aria-expanded="false" title="Filters">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span class="filter-dot" id="filter-dot" hidden></span>
+            </button>
+            <div class="tools-pop filter-pop" id="filter-pop" role="group" aria-label="Filters" hidden>
+              <label class="check"><input type="checkbox" id="recent-only"><span id="recent-label">Recently imported</span></label>
+              <div class="hint" id="recent-hint"></div>
+              <label class="check"><input type="checkbox" id="skip-reviewed"><span>Skip approved</span></label>
+              <button type="button" class="btn btn-ghost btn-sm" id="filter-reset">Reset status and import filters</button>
+            </div>
+            <button type="button" class="icon-btn" id="marker-refresh" aria-label="Refresh list" title="Refresh: re-scan this scope and realign canvas indicators">↻</button>
+          </div>
+          <div id="notes" class="notes"></div>
+          <div class="summary" id="summary" aria-label="Review summary"></div>
+          <div class="progress-row">
+            <span id="progress" aria-live="polite"></span>
+          </div>
+          <ul class="list-pane" id="list" aria-label="Microcopy items. Tab or arrow keys move between items, Enter edits."></ul>
+        </div>
+        <div class="left-foot" id="left-foot" hidden>
+          <div class="tools-pop" id="tools-pop" role="group" aria-label="Review tools" hidden>
+        <div class="hrow" id="health-card">
+          <svg class="hc-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M9 17h4"/></svg>
+          <button type="button" class="hc-text" id="health-open" title="Open file health details"><span class="hc-title">File health:</span> <span id="health-sub">not checked</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" id="health-check">Check</button>
+        </div>
+        <div class="scan-area" id="scan-area">
+          <label class="scan-label" for="scope-select">Scan scope</label>
+          <div class="scan-row">
+            <select id="scope-select" class="field scope-select" aria-label="Scan scope"></select>
+            <button type="button" class="btn btn-secondary scan-go" id="scan-btn">Scan</button>
+          </div>
+          <div class="hint will-scan" id="scope-line"></div>
+        </div>
+          </div>
+          <div class="foot-row">
+            <button type="button" class="btn btn-primary" id="apply-approved">Apply approved (0)</button>
+            <button type="button" class="icon-btn gear-btn" id="tools-btn" aria-label="Review tools" aria-haspopup="true" aria-expanded="false" title="Review tools: scan for content, check saved references">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+          <div class="hint" style="margin-top:4px">Preview before applying.</div>
+        </div>
+      </div>
+      <div class="col-divider" id="col-divider" role="separator" aria-orientation="vertical" aria-label="Resize columns. Arrow keys adjust, Home and End jump to limits, Enter resets." tabindex="0"></div>
+      <div class="col-right">
+        <div class="editor" id="editor"></div>
+      </div>
+    </section>
+
+    <!-- 08 Batch confirmation + results -->
+    <section id="view-batch" class="view" hidden></section>
+
+    <!-- 06 File health: missing layers, relink, duplicate links -->
+    <section id="view-health" class="view" hidden>
+      <div class="pad">
+        <h2 class="h2">File health</h2>
+        <button type="button" class="btn btn-secondary" id="health-run">Check file</button>
+        <div id="health-body" style="margin-top:12px" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 05 Import / Export (CSV) -->
+    <section id="view-io" class="view" hidden>
+      <div class="pad io-page">
+        <h2 class="h2">Import &amp; Export</h2>
+        <p class="hint io-sub">Export copy for review or import revisions. Preview records before applying changes.</p>
+        <div class="io-cards">
+          <div class="io-card">
+            <div class="io-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></div>
+            <div class="io-card-body">
+              <h3 class="h3">Export content</h3>
+              <div class="hint">Create an Excel-compatible CSV of your review.</div>
+              <label class="check"><input type="checkbox" id="io-inc-author" checked><span>Include proposal author and date</span></label>
+              <label class="check"><input type="checkbox" id="io-inc-refs" checked><span>Include screen and layer references</span></label>
+              <label class="check"><input type="checkbox" id="io-only-filtered"><span id="io-filter-label">Only the current filter</span></label>
+              <button type="button" class="btn btn-primary" id="io-export">Export CSV</button>
+              <div class="hint" id="io-export-info"></div>
+            </div>
+          </div>
+          <div class="io-card">
+            <div class="io-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></div>
+            <div class="io-card-body">
+              <h3 class="h3">Import revisions</h3>
+              <div class="hint">Choose a reviewed CSV to validate and preview updates.</div>
+              <div class="io-file">
+                <div class="io-file-info"><div class="io-file-name" id="io-file-name">No file chosen</div><div class="hint" id="io-file-status" role="status" aria-live="polite"></div></div>
+                <button type="button" class="btn btn-secondary btn-sm" id="io-choose">Choose CSV</button>
+                <input type="file" id="io-file" accept=".csv,text/csv" aria-label="Choose a CSV file to import" hidden>
+              </div>
+              <label class="check"><input type="checkbox" id="io-only-approved"><span>Only apply approved proposals</span></label>
+              <button type="button" class="btn btn-secondary" id="io-preview-btn" disabled>Preview import</button>
+              <div class="hint" id="io-import-info"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="io-preview-wrap" hidden>
+          <div class="io-preview-head"><h3 class="h3">Import preview</h3><span class="hint">Review the changes from your CSV before importing.</span></div>
+          <div class="io-toolbar">
+            <input type="search" id="io-search" class="field" placeholder="Search copy…" aria-label="Search the preview">
+            <select id="io-screen" class="field" aria-label="Filter by screen"></select>
+            <select id="io-kind" class="field" aria-label="Filter rows"></select>
+          </div>
+          <div id="io-preview" class="io-table" aria-label="Import preview"></div>
+          <div class="hint io-note">CSV row includes the header. Multiline fields count as one record.</div>
+          <div class="io-bar">
+            <div class="io-bar-info" id="io-bar-info" aria-live="polite"></div>
+            <div class="io-bar-actions">
+              <button type="button" class="btn btn-ghost" id="io-cancel">Cancel</button>
+              <button type="button" class="btn btn-primary" id="io-confirm" disabled>Import</button>
+            </div>
+            <div class="hint io-bar-note">Imports proposals into Content Buddy. Applying to Figma requires confirmation.</div>
+          </div>
+        </div>
+        <div id="io-result" class="hint" role="status" aria-live="polite" style="margin-top:8px"></div>
+      </div>
+    </section>
+
+    <!-- Help: keyboard shortcuts + about -->
+    <section id="view-help" class="view" hidden>
+      <div class="pad">
+        <h2 class="h2">Help</h2>
+        <h3 class="h3">Keyboard shortcuts</h3>
+      <table class="keys">
+        <tbody>
+          <tr><th colspan="2">In the item list</th></tr>
+          <tr><td><kbd>Tab</kbd> <kbd>Shift Tab</kbd></td><td>Next / previous item</td></tr>
+          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Previous / next item</td></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Edit proposed copy</td></tr>
+          <tr><td><kbd>A</kbd> <kbd>P</kbd> <kbd>N</kbd></td><td>Approved / Proposed / Not reviewed</td></tr>
+          <tr><td><kbd>/</kbd></td><td>Search</td></tr>
+          <tr><td><kbd>Ctrl/⌘ Z</kbd></td><td>Undo last change</td></tr>
+          <tr><th colspan="2">In the editor</th></tr>
+          <tr><td><kbd>Enter</kbd></td><td>Save and return to the item</td></tr>
+          <tr><td><kbd>Shift Enter</kbd></td><td>New line</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Back to the item list from anywhere, keeping your draft</td></tr>
+          <tr><th colspan="2">Anywhere</th></tr>
+          <tr><td><kbd>Ctrl/⌘ Enter</kbd></td><td>Save and go to next item</td></tr>
+          <tr><td><kbd>Ctrl/⌘ Shift Enter</kbd></td><td>Save and go to previous item</td></tr>
+          <tr><td><kbd>Ctrl/⌘ Alt Enter</kbd></td><td>Approve and go to next item</td></tr>
+          <tr><td><kbd>Ctrl/⌘ F</kbd></td><td>Search</td></tr>
+          <tr><td><kbd>?</kbd></td><td>This page (in the list)</td></tr>
+        </tbody>
+      </table>
+        <div class="hint">Changes save automatically. Applying to the design is always a button press.</div>
+        <h3 class="h3" style="margin-top:20px">Canvas indicators</h3>
+        <div class="hint">Small dots beside reviewed text layers. Click a dot on the canvas to open its review. Zoom out and nearby dots merge into a numbered circle: click it to pick one of the reviews inside, or zoom in to separate them. The item you select in the list always shows as its own larger dot. Turn indicators on or off in Settings; the list filter also controls which dots show. They sit next to your design, never inside it.</div>
+        <div class="legend" id="marker-legend" aria-label="Indicator colors" style="margin-top:8px"></div>
+        <h3 class="h3" style="margin-top:20px">About</h3>
+        <dl class="about">
+          <dt>Plugin</dt><dd>Content Buddy</dd>
+          <dt>Version</dt><dd id="about-version"></dd>
+          <dt>Author</dt><dd>Zdenek Zenger</dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 04 Settings -->
+    <section id="view-settings" class="view" hidden>
+      <div class="pad">
+        <h2 class="h2">Settings</h2>
+        <label class="label" for="reviewer">Reviewer name</label>
+        <input type="text" class="field" id="reviewer" maxlength="80">
+        <div class="hint">Used to track who reviewed content.</div>
+        <label class="check" style="margin-top:14px">
+          <input type="checkbox" id="include-instances">
+          <span>Include instance text
+            <span class="hint" style="display:block">Include text from component instances when scanning (e.g. design-system labels). Used on the next scan.</span>
+          </span>
+        </label>
+        <label class="check" style="margin-top:12px">
+          <input type="checkbox" id="auto-scan">
+          <span>Scan the selection when the plugin opens
+            <span class="hint" style="display:block">Only the selection, never the whole page.</span>
+          </span>
+        </label>
+        <label class="check" style="margin-top:12px">
+          <input type="checkbox" id="follow-selection">
+          <span>Select the layer on the canvas while navigating
+            <span class="hint" style="display:block">Selects the matching layer in Figma and, only if it is off-screen or under the plugin window, pans the canvas to show it. Your zoom never changes. “Locate layer” zooms to it.</span>
+          </span>
+        </label>
+        <label class="check" style="margin-top:12px">
+          <input type="checkbox" id="canvas-select">
+          <span>Open what I select on the canvas
+            <span class="hint" style="display:block">Select anything in your design. The text layers inside it are matched against the list, the screen filter switches to that screen and the first match opens for editing. Layers not listed yet are added.</span>
+          </span>
+        </label>
+        <h3 class="h3" style="margin-top:20px">Canvas</h3>
+        <label class="check">
+          <input type="checkbox" id="show-markers">
+          <span>Show canvas indicators
+            <span class="hint" style="display:block">Show a colored dot beside each reviewed layer on the canvas while the plugin is open. They are removed when you close it and come back next time. The colors are explained on the Help page. Turning this off keeps all review records.</span>
+          </span>
+        </label>
+        <h3 class="h3" style="margin-top:20px">Backups</h3>
+        <label class="check">
+          <input type="checkbox" id="backup-after-import">
+          <span>Download a CSV backup after each import
+            <span class="hint" style="display:block">Saves every loaded layer to your Downloads folder each time an import finishes.</span>
+          </span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="backup-on-close">
+          <span>Try to download a CSV backup when the plugin closes
+            <span class="hint" style="display:block">Best effort: Figma’s own × cannot be intercepted and the browser may block the download. The × in Content Buddy’s top bar always asks first.</span>
+          </span>
+        </label>
+        <div class="hint" id="marker-msg" role="status" style="margin-top:6px"></div>
+        <button type="button" class="btn btn-primary" id="save-settings" style="margin-top:16px;width:100%">Save settings</button>
+        <div class="hint" id="settings-msg" style="margin-top:8px"></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="rz-right" title="Drag to adjust width"></div>
+  <div id="rz-bottom" title="Drag to adjust height"></div>
+  <div id="rz-corner" title="Drag to resize"></div>
+
+  <div class="footer"><span id="status"></span><span id="toast" role="status"></span><span id="version"></span></div>
+
+<div id="close-dlg" class="modal-back" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="close-title">
+    <h2 class="h2" id="close-title">Close Content Buddy?</h2>
+    <p id="close-text">Your review work is saved in this Figma file, but we recommend downloading a CSV backup in case changes are lost.</p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-primary" id="close-download">Download CSV</button>
+      <button type="button" class="btn" id="close-anyway">Close anyway</button>
+      <button type="button" class="btn btn-ghost" id="close-cancel">Keep working</button>
+    </div>
+  </div>
+</div>
+<div id="cluster-pop" class="cluster-pop" role="dialog" aria-label="Reviews at this location" hidden></div>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

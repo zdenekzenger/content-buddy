@@ -1,0 +1,91 @@
+# Changelog
+
+## 0.17.0
+- **Backups (Settings → Backups, both off by default).** *Download a CSV backup after each import* saves every loaded layer when an import finishes. *Try to download a CSV backup when the plugin closes* is best effort: Figma's own window × cannot be intercepted and browsers often block downloads started while a window unloads, so it may do nothing. The × in Content Buddy's top bar always asks first.
+
+## 0.16.8
+- The **Close** tab is now an **×** button at the right end of the top bar (same backup prompt).
+
+## 0.16.7
+- **Close button with a backup prompt.** A **Close** tab at the right of the top bar asks first (when layers are loaded): "we recommend downloading a CSV backup". **Download CSV** saves every loaded layer with all columns and then offers **Close**; **Close anyway** closes straight away; **Keep working** (or Esc) cancels. Figma's own window close (its × or Esc on the canvas) cannot be intercepted by a plugin, so the prompt only covers closing from inside Content Buddy.
+
+## 0.16.6
+- The **Shortcuts** tab is now **Help** and sits after Settings.
+
+## 0.16.5
+- Change rows lead with the old → new value, with what it is compared with (Original → proposal, Proposal → new proposal, Status, Notes) beneath it. The duplicate "Needs attention · not imported" tag is gone from held-back rows (the Status column already says it).
+
+## 0.16.4
+- **Held-back rows show the change too.** A row that is not imported because the layer changed after the export (needs attention) now carries a "Needs attention · not imported" tag, the same labelled before → after lines as any change (marked "in the file"), then the explanation and **Import anyway**.
+
+## 0.16.3
+- **Every imported change shows its before and after, and what it was compared with.** Each change row lists the layer's current text, then labelled lines: **Original → proposal** (the layer had no proposal yet) or **Proposal → new proposal** (the saved proposal is compared with the file's), plus **Status** and **Notes** changes as old → new.
+
+## 0.16.2
+- **Older files can be imported anyway.** A row marked "Needs attention" with “Not imported: this layer was changed in Content Buddy after the file was exported…” now has an **Import anyway** button. It applies the file's cells (replacing the saved ones). The message explains why the row was held back: the file was exported before the plugin kept change history, so it cannot tell which cells you edited. Exporting again avoids this.
+
+## 0.16.1
+- **Fixed: editing the same column again was skipped.** A file exported before an earlier import was skipped entirely as "changed after export", so repeatedly updating the proposed column did nothing. Records now keep their last few earlier states, and the import compares each cell with what the file was exported from: cells you changed are applied, untouched cells keep newer work. Files from a state no longer remembered are still skipped (stale file protection). If the layer also changed in Content Buddy, the row warns that your file edit replaces it.
+
+## 0.16.0
+- **Import traceability.** Every imported record remembers which import wrote it (batch id, time, CSV row) next to, never inside, its review status. The latest import is stored in the file (`m:lastimport`).
+- **Recently imported filter** (Filters popover): shows only the records of the latest import. It combines with status, search, screen and "Skip approved"; chip counts follow it. The editor's facts line says "Imported <date>".
+- **Show imported changes**: after an import, the result line offers a button that returns to the Review list with Recently imported on and the first imported record selected. Statuses are untouched.
+- **Preview rows are selectable.** Click (or Up/Down) selects the row and its layer on the canvas without zooming; **Locate layer** (or Enter) zooms to it. Clicking the checkbox, select or buttons does not select the row.
+- **"Layer not found"** replaces the old wording. For such rows the preview lists scanned layers with the same text as the file's "current"/"original" cell; the user chooses one (never automatic), the row is re-planned against it and its revision check is skipped.
+
+## 0.15.0
+- **No more 2,000-layer limit.** The scan lists every text layer. A safety ceiling of 50,000 remains, and if it is hit the plugin says so ("Stopped at the safety limit … N found") instead of cutting results silently.
+- **Scanning large pages**: the page is walked one top-level frame at a time, so progress is live ("Finding text layers… 4,250 found", then "Reading text layers… 1,200 of 4,250") and **Cancel** works at any point. Cancelling while reading keeps the layers read so far and says so. Results stream to the plugin in batches of 500 (one count check at the end; a mismatch is reported). The "took too long" guard now restarts on every sign of progress.
+- **Faster saves and imports**: the review ledger is read from the file once and kept in memory (it was re-read, record by record, on every save and every imported row). It is re-read on every scan, so edits made by teammates show up on the next scan.
+- **Long lists**: all items stay loaded (search, filters, counts, navigation and export cover everything) but rows are built only as you scroll ("Showing 600 of 8,000 items").
+- **Import** accepts up to 50,000 rows (was 2,000), validates the whole file, and applies it in batches of 500 with progress, **Cancel import** between batches, and one summary (imported / failed / not imported). Files up to 25 MB.
+- **Export** always uses every loaded item (or the current filter when ticked, now labeled including "approved hidden") and reports the exact count.
+- **Import reads the "current" column too.** Editing the "current" text in the sheet now counts as a new proposal when the "proposed" cell was not changed (the preview says "from the current column"). If both were edited, "proposed" wins. A "current" value that equals an older text of the layer (a stale export) is ignored. The preview explains when nothing differs.
+- **Re-importing a file no longer reverts your work.** Exports have a new last column, `revision`, a fingerprint of each layer's proposal, status and notes. If a layer changed in Content Buddy after the file was exported (for example you already imported it), that row is skipped with "Changed in Content Buddy after this file was exported … Export again", and the preview counts them. Older files without the column get a narrower check: if their "current" cell already holds the saved proposal, the proposal is kept. The preview shows the old copy, an arrow, and the new copy in green.
+- **Choose what to import.** Every change in the import preview has a checkbox, and a **Select all (n of N selected)** box sits right above the Import button (with a partial state). The button counts only what is ticked ("Import 248 changes"), and the summary mentions how many were left unselected. The preview lists 100 rows at a time with **Show more**; Select all covers every change in the file, shown or not.
+- **Import & Export screen redesigned** (from the wireframe): an *Export content* card (options: include proposal author and date, include screen and layer references, current filter only; the button shows the record count) and an *Import revisions* card (Choose CSV, "N rows validated", **Only apply approved proposals**, **Preview import**). The preview is a table with a select-all box in the header, CSV row, old → new copy with location, status pill, proposed by, updated, plus search, screen and row-type filters, a footer with "Showing X of Y records · N selected", Cancel and "Import N selected changes". Rows that are errors or were changed after the export show as Needs attention and cannot be selected. "Only apply approved proposals" is off by default (leaves out rows that are not Approved in the file). Unticking the export options removes those columns; the import reads columns by name, so such files still import.
+- Canvas indicators report layers left without a marker because of the 3,000 marker limit; the file health check covers up to 100,000 layers.
+
+## 0.14.0
+- **Unified review statuses.** You can set only three review statuses: **Not reviewed**, **Proposed**, **Approved**. *Applied* and *Needs attention* are derived, never edited: Applied = the design currently shows the approved proposal; Needs attention = conflict, missing layer, blocked apply, or a follow-up flag. Approving never applies. Editing an approved proposal returns it to Proposed (the old applied text is kept as history). The editor shows **Application** and **Issues** next to the status.
+- **Filter**: All items · Not reviewed · Proposed · Approved · Applied · Needs attention, with exclusive counts that match the pills, the summary bar and the canvas.
+- **Skip reviewed → Skip approved** (on by default, remembered, shared with the canvas). Approved and Applied items disappear from the list, from arrow/Tab navigation, from canvas markers and from cluster counts; no record changes. An explicit Approved/Applied filter overrides it. When the open item is approved it moves to the next visible one; when nothing is left you see **All visible items reviewed** with *Show all items* and *Review approved changes*.
+- Shortcuts: **A** Approved, **P** Proposed, **N** Not reviewed (R/F removed).
+- CSV export has separate `status`, `application` and `issue` columns (the last two are informational); legacy statuses are normalised on import.
+- **Migration** (schema 2, automatic, lossless): In review → Proposed (or Not reviewed without a proposal); Applied → Approved + Applied; Needs follow-up → previous review state + follow-up flag (Needs attention). Copy, notes, timestamps and apply info are kept.
+
+## 0.13.1
+- **Canvas selection now works with normal clicks.** In Figma a click usually selects the frame or group around the text, not the text itself, so 0.13.0 often did nothing. Now the plugin takes every text layer **inside** whatever you select (up to 300) and matches it against the list: the **screen dropdown switches to that screen** (several screens: All screens), the first match opens in the editor, and layers not listed yet are loaded and added. Selecting a whole screen lists that screen. The canvas is not moved or re-selected; focus stays on the canvas; selections are processed once they settle (150 ms).
+- Setting renamed to **Open what I select on the canvas**.
+
+## 0.13.0
+- **Canvas selection opens in the plugin.** Click a text layer in your design and it is listed and opened in the editor, ready to edit, with no scan or button. Layers not yet in the list are added to it (if nothing was scanned yet, they become the list, like a Selection scan; the overview closes). The editor takes the first layer when several are selected. Focus stays on the canvas, the canvas is not moved or re-selected, and an unsaved draft is saved first. Frames and other non-text selections do nothing (use Scan). Markers and cluster labels are ignored.
+- New setting **Open text layers I select on the canvas** (on by default).
+
+## 0.12.3
+- **Navigating keeps the layer in view.** Moving through the list (arrows, Tab, shortcuts, Next/Previous) now pans the canvas when the selected layer is off-screen or hidden under the plugin window, so you no longer have to press "Locate layer". Zoom is never changed, and nothing moves when the layer is already clearly visible. The plugin window is assumed to sit at the bottom right (Figma does not report its position) and its size is tracked, so a minimised window does not trigger panning.
+
+## 0.12.2
+- Approved or in-review items whose copy is **left unchanged** (no proposal) are covered by a test and do get a green or blue marker; the marker logic never depended on a proposal. I could not reproduce them missing, so two likely causes are fixed or made visible:
+  - The marker container is now **brought back on top** on every layout pass, so frames added or moved forward after the dots were drawn can no longer cover them.
+  - **Settings → Canvas** now says how many reviewed layers are hidden by the marker filter (the list filter also filters the dots, and is remembered) and how many are on hidden layers, so a "missing" dot is explained.
+
+## 0.12.1
+- **Indicators only exist while the plugin runs.** Closing the plugin removes every marker and cluster from the canvas (and from any page left behind), so nothing lingers in the design. Reviews are untouched, and the dots are rebuilt from them the next time the plugin opens. If Figma ever kills the plugin without a clean close, the leftovers are tidied or reused on the next open.
+- **Dragged markers snap back.** Markers cannot be locked (a locked layer cannot be clicked, which would break click-to-open), so when you drag one and then select something else it is put back where it belongs.
+
+## 0.12.0
+- **Interactive canvas indicators** (SPEC §15). Hybrid design: plugin-created marker nodes, selection as the click, zoom polling for responsiveness, plugin UI for the cluster list.
+- **Click a marker** → the Review workspace opens on that record from any tab: the screen group expands, filters that would hide it are cleared, unsaved edits are saved first. If the page was not scanned yet, it is scanned and the record opened.
+- **Zoom-responsive size**: markers keep roughly the same on-screen size (authored in screen px, divided by zoom, re-laid out only when the zoom level changes by a step and settles).
+- **Clustering**: markers closer than ~26 screen px merge into a numbered circle (grey when kinds are mixed). Zooming in separates them. Clicking a cluster opens a list of its reviews (name, status, location) with "Zoom to group". The item selected in the plugin leaves its cluster and shows larger.
+- Markers now live in a tagged container **frame** instead of a group, so a single click selects the marker itself (a group would capture the click). Old groups are replaced automatically. Scans ignore the plugin's own cluster labels.
+
+## 0.11.1
+- The review tools menu is now a **settings (gear) icon** at the bottom of the list, on the same line right after "Apply approved". It opens upward and still holds Scan for content and File health.
+
+## 0.11.0
+- **Three review states** from the wireframe. **Overview** (landing, no editor): with no saved reviews, "Start a content review" with scan scope and a "No saved reviews yet" note; with saved reviews, "Your content reviews" cards (page, screens, items · reviewed · approved, status legend, **Last saved**, Resume review) plus collapsible "Scan for content" and "Check saved references". **Focused review**: "← Review overview" breadcrumb, review title, screen/search/filter, summary bar, list and editor. The **…** button holds Scan for content and File health (the old bottom rows moved there).
+- **Last saved**: each card shows the newest actual save time of its records (relative within a day, full date after; exact time on hover). The editor footer shows "✓ Saved at HH:MM" (date too if not today) and moves through "Unsaved changes", "Saving…", "Saved". Per-item `updatedAt` is the source; a review's last-saved is the latest of its items, so no new stored field is needed.
+- The clock button is gone; use the breadcrumb to return to the overview.
