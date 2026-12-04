@@ -17,7 +17,7 @@ const PATTERNS: { re: RegExp; reason: string; make: (m: RegExpExecArray) => stri
   { re: new RegExp(`(?:don't|do not|never|avoid)\\s+(?:use|using|say|saying|write|writing)\\s+${Q}(.+?)${Q}`, "i"), reason: "Prohibits a phrase", make: (m) => `${row(m[1]!, "(preferred wording, or: Remove phrase)")}` },
   { re: new RegExp(`capitali[sz]e ${Q}(.+?)${Q}`, "i"), reason: "States a capitalization", make: (m) => `| Term | Capitalize as |\n|---|---|\n| ${cell(m[1]!)} | ${cell(m[1]!)} |` },
   { re: new RegExp(`${Q}(.+?)${Q} (?:is|should be) (?:always )?(?:written in )?(?:capitali[sz]ed|lowercase|lower case)`, "i"), reason: "States a capitalization", make: (m) => `| Term | Capitalize as |\n|---|---|\n| ${cell(m[1]!)} | (the casing to use) |` },
-  { re: /spell out ([A-Za-z0-9&/-]{2,10})/i, reason: "Describes acronym handling", make: (m) => `| Acronym | Expansion |\n|---|---|\n| ${cell(m[1]!)} | (the full term) |` },
+  { re: /[Ss]pell out ([A-Z][A-Z0-9&/-]{1,9})\b/, reason: "Describes acronym handling", make: (m) => `| Acronym | Expansion |\n|---|---|\n| ${cell(m[1]!)} | (the full term) |` },
   { re: /\b([A-Z][A-Z0-9&/-]{1,9})\b\s+stands for/, reason: "Describes acronym handling", make: (m) => `| Acronym | Expansion |\n|---|---|\n| ${cell(m[1]!)} | (the full term) |` },
   { re: /(?:format|write|use)\s+(?:the\s+)?(?:dates?|times?|numbers?|currency)\b/i, reason: "Describes a date, time or number format", make: () => "```cb-rule\ntype: regex\npattern: \"(the pattern that finds the wrong format)\"\nreplacement: \"(the correct format)\"\n```" },
 ];
