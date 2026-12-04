@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased (Phase C in progress, no visible change)
+- **C1, two-phase runner** (`src/shared/aiCombined.ts`): `runCombined` lets local rules answer every item first, then sends only the items without a rule suggestion to the service, with the normal batching, timeout and cancel. Rule results are delivered before the service is called, so a failing, slow or cancelled service never costs a rule result. Not wired to the UI yet; the "Local rules first, then AI" setting comes in C3.
+
 ## 0.19.1
 - **Suppress a rule from its suggestion (Phase B5).** A rule suggestion lists **Rule used** with **Suppress rule** per rule. A suppressed rule is skipped from then on, earlier suggestions made with it become **Outdated** (rows, list count and canvas markers follow at once), and **Restore rule** brings it back; Settings → Guidance source also lists suppressed rules. Suppressions are stored apart from the rules and apply only to this Figma file; they never edit your guideline files.
 - Rule suggestions are judged outdated against the rule set's own version, separately from the AI service's: a new upload, a suppression or removing the rules outdates only rule suggestions, and a rule run no longer outdates AI suggestions (or the other way round).
