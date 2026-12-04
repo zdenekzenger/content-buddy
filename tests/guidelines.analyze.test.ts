@@ -61,10 +61,12 @@ test("case-only terminology row becomes a medium-confidence capitalization rule,
 });
 
 test("real-world table shapes: emoji headers, several wrong forms in one cell, qualifiers and examples are handled", () => {
-  const a = run(`# G\n\n## S\n\n| ✅ **Do** | ❌ **Don't do** |\n| --- | --- |\n| lifecycle | life cycle, life-cycle |\n| license (noun) | licence (noun) |\n| January 3, 2026 | January 3rd, 2026 |\n`);
-  assert.deepEqual(a.rules.map((r) => r.trigger).sort(), ["life cycle", "life-cycle"]);
-  assert.equal(a.units.filter((u) => u.cls === "invalid").length, 2);
-  assert.equal(a.metrics.structured.count, 1); // one row, two rules
+  const a = run(`# G\n\n## S\n\n| ✅ **Do** | ❌ **Don't do** |\n| --- | --- |\n| lifecycle | life cycle, life-cycle |\n| license (noun) | licence (noun) |\n| January 3, 2026 | January 3rd, 2026 |\n| Friday, February 21, 2023 | |\n`);
+  assert.deepEqual(a.rules.map((r) => r.trigger).sort(), ["licence", "life cycle", "life-cycle"]);
+  assert.equal(a.rules.find((r) => r.trigger === "licence")!.confidence, "medium"); // part-of-speech tag dropped, trusted less
+  assert.equal(a.units.filter((u) => u.cls === "invalid").length, 1); // the date example
+  assert.equal(a.metrics.referenceRows, 1); // the row with no wording to avoid
+  assert.equal(a.metrics.structured.count, 2); // two rows, three rules
 });
 
 test("table-of-contents links, source banners and lookup lists are not counted as guidance", () => {
