@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+- **AI suggestions is now an option in the filter dropdown** (after Needs attention, with its count). The separate checkbox is gone; Reset filters clears it.
+- **Bulk "Analyze" moved into the Review tools popup** (the cog), under Scan, with its own scope (items in the list / selected item). The list side only shows progress, Cancel, the result note and Retry failed.
+- **Per-item "✦ AI suggestion" button next to Original copy** (becomes "✦ Ask AI again" once asked). The Suggestion (AI) box appears only after an item has been asked.
+
 ## 0.18.0
 - **AI suggestions (against a service contract, with a built-in test service).** After a scan, **Analyze with AI** (above the list) sends the copy of the listed items, or of the selected item, to a *content review service* in batches of 25 and shows what comes back as **Suggestion (AI)** in the detail view: the suggested text, the reason, the guideline references (file › section) and a confidence label. A suggestion is shown only if it has text, a reason and at least one guideline reference; anything else is shown as failed with the cause. Low-confidence suggestions are hidden unless Settings → Show low-confidence suggestions is on.
 - **Use suggestion** puts the text into Proposed copy (status Proposed; the detail view notes *Proposal source: AI suggestion, accepted by <you>*). The AI never approves, applies or edits the design. **Dismiss** hides a suggestion; **Show again** brings it back. Editing the proposal by hand removes the AI source note.

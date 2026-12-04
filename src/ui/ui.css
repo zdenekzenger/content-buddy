@@ -486,3 +486,8 @@ body.minimized .topnav-tab, body.minimized .ab-ver { display: none; }
 .ai-refs { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; }
 .ai-refs li { font-size: 11px; padding: 0 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
 .ai-error { color: var(--danger); font-size: 12px; }
+.label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.label-row .label { margin: 0; }
+.ai-ask { border-color: color-mix(in srgb, var(--ai) 45%, #fff); color: color-mix(in srgb, var(--ai) 75%, #000); }
+.ai-chip.static { cursor: default; }
+.ai-block[hidden] { display: none; }

@@ -82,6 +82,7 @@ const ai = initAi({
   toast: (m) => toast(m),
   changed: (ids) => onAiChanged(ids),
   use: (d, text, gv) => useAiSuggestion(d, text, gv),
+  closeTools: () => toolsPop(false),
   filterToggled: () => { const before = visible; renderChips(); renderList(); reconcileSelection(before); markSelected(); },
 });
 
@@ -430,7 +431,10 @@ function renderChips() {
   updateRecentUi();
   const sel = $<HTMLSelectElement>("filter-select");
   sel.replaceChildren(...FILTER_DEFS.map(([f, label]) => { const o = el("option", "", `${label} (${c[f]})`); o.value = f; return o; }));
-  sel.value = filter;
+  const aiOpt = el("option", "", `AI suggestions (${ai.counts().suggestions})`); // independent of review status, listed with the filters
+  aiOpt.value = "ai";
+  sel.append(aiOpt);
+  sel.value = ai.aiOnly ? "ai" : filter;
   const byScreen = buildGroups(items);
   if (screenFilter !== "all" && !byScreen.some((g) => g.key === screenFilter)) screenFilter = "all";
   const ss = $<HTMLSelectElement>("screen-select");
@@ -1034,7 +1038,12 @@ function renderEditor(d: DiscoveredText | undefined) {
   conflictBox.id = "conflict-box";
   body.append(conflictBox);
 
-  body.append(field("Original copy", readonlyBox(r?.originalCopy ?? d.text)));
+  const origHead = el("div", "label-row");
+  origHead.append(el("label", "label", "Original copy"));
+  if (!readOnly) origHead.append(ai.askButton(d));
+  const origWrap = el("div");
+  origWrap.append(origHead, readonlyBox(r?.originalCopy ?? d.text));
+  body.append(origWrap);
   body.append(ai.block(d));
 
   const proposed = el("textarea", "field");
@@ -1824,12 +1833,16 @@ $<HTMLSelectElement>("screen-select").addEventListener("change", (e) => {
   if (!visible.some((d) => d.nodeId === selectedId) && visible[0]) selectItem(visible[0].nodeId, { focus: "none", zoom: false });
   else markSelected();
 });
-$<HTMLSelectElement>("filter-select").addEventListener("change", (e) => setFilter((e.target as HTMLSelectElement).value as Filter));
+$<HTMLSelectElement>("filter-select").addEventListener("change", (e) => {
+  const v = (e.target as HTMLSelectElement).value;
+  if (v === "ai") { if (filter !== "all") setFilter("all"); ai.setAiOnly(true); return; }
+  ai.setAiOnly(false);
+  setFilter(v as Filter);
+});
 $("filter-btn").addEventListener("click", (e) => { e.stopPropagation(); filterPop(); });
 document.addEventListener("click", (e) => { if (!$("filter-pop").hidden && !(e.target as Element).closest("#filter-pop")) filterPop(false); });
 $("filter-pop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); filterPop(false); $("filter-btn").focus(); } });
 $<HTMLInputElement>("recent-only").addEventListener("change", (e) => setRecentOnly((e.target as HTMLInputElement).checked));
-$<HTMLInputElement>("ai-only").addEventListener("change", (e) => ai.setAiOnly((e.target as HTMLInputElement).checked));
 $("filter-reset").addEventListener("click", () => { recentOnly = false; if (ai.aiOnly) ai.setAiOnly(false); if (filter !== "all") setFilter("all"); else { renderChips(); renderList(); } markSelected(); });
 $("marker-legend").replaceChildren(...MARKER_KINDS.map((k) => {
   const s = el("span");

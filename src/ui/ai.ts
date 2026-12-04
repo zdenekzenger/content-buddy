@@ -21,6 +21,8 @@ export interface AiContext {
   use(d: DiscoveredText, text: string, guidelineVersion: string | null): void;
   /** The AI-only filter was toggled. */
   filterToggled(): void;
+  /** Close the Review tools popup (after pressing Analyze there). */
+  closeTools(): void;
 }
 
 const el = (tag: string, cls = "", text?: string): HTMLElement => {
@@ -135,58 +137,64 @@ export function initAi(ctx: AiContext) {
 
   /* ───────────── list-side bar ───────────── */
 
+  /** Bulk controls live in the Review tools popup (next to Scan); the list side only shows progress, results and retry. */
+  function renderTools() {
+    const host = document.getElementById("ai-tools");
+    if (!host) return;
+    if (ctx.readOnly()) { host.hidden = true; return; }
+    host.hidden = false;
+    const list = ctx.inList();
+    const target = scope === "item" ? (ctx.selected() ? [ctx.selected()!] : []) : list;
+    const plan = planRun(target, entries, meta);
+    const pending = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
+    const sel = el("select", "field scope-select") as HTMLSelectElement;
+    sel.setAttribute("aria-label", "What to analyze with AI");
+    const o1 = el("option", "", `Items in the list (${list.length})`) as HTMLOptionElement; o1.value = "list";
+    const o2 = el("option", "", "Selected item") as HTMLOptionElement; o2.value = "item";
+    sel.append(o1, o2);
+    sel.value = scope;
+    sel.addEventListener("change", () => { scope = sel.value === "item" ? "item" : "list"; renderTools(); });
+    const go = btn(run ? "Analyzing…" : "Analyze", "btn btn-secondary scan-go", () => { ctx.closeTools(); analyzeScope(); });
+    go.disabled = target.length === 0 || run !== null;
+    go.title = "Ask the content review service for suggestions. You choose what to do with each one.";
+    const row = el("div", "scan-row");
+    row.append(sel, go);
+    const label = el("label", "scan-label", "AI suggestions");
+    host.replaceChildren(label, row, el("div", "hint will-scan", target.length === 0 ? "Select an item to analyze it." : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`));
+  }
+
   function renderBar() {
+    renderTools();
     const host = document.getElementById("ai-bar");
     if (!host) return;
-    host.hidden = ctx.readOnly();
-    if (host.hidden) return;
     const c = aiCounts(ctx.items(), entries, meta, showLow());
-    const row = el("div", "ai-row");
+    if (ctx.readOnly()) { host.hidden = true; return; }
     if (run) {
+      host.hidden = false;
       const pct = run.total ? run.done / run.total : 0;
       const prog = el("div", "ai-progress");
       const bar = el("div", "ai-progress-bar");
       bar.style.width = `${Math.round(pct * 100)}%`;
       prog.append(bar);
-      row.append(el("span", "ai-status", `Analyzing ${run.done} of ${run.total}…`), btn("Cancel", "btn btn-ghost btn-sm", cancel));
-      host.replaceChildren(row, prog, el("div", "hint", `Sending copy and basic context to ${serviceName()}. Nothing is changed in your design.`));
+      const row = el("div", "ai-row");
+      row.append(el("span", "ai-status", `Analyzing with AI: ${run.done} of ${run.total}…`), btn("Cancel", "btn btn-ghost btn-sm", cancel));
+      host.replaceChildren(row, prog);
       host.setAttribute("aria-busy", "true");
       return;
     }
     host.removeAttribute("aria-busy");
-    const sel = el("select", "field compact") as HTMLSelectElement;
-    sel.setAttribute("aria-label", "What to analyze");
-    const list = ctx.inList();
-    const o1 = el("option", "", `Items in the list (${list.length})`) as HTMLOptionElement; o1.value = "list";
-    const o2 = el("option", "", "Selected item") as HTMLOptionElement; o2.value = "item";
-    sel.append(o1, o2);
-    sel.value = scope;
-    sel.addEventListener("change", () => { scope = sel.value === "item" ? "item" : "list"; renderBar(); });
-    const target = scope === "item" ? (ctx.selected() ? [ctx.selected()!] : []) : list;
-    const plan = planRun(target, entries, meta);
-    const pending = [...plan.targets.values()].reduce((n, t) => n + t.length, 0);
-    const go = btn("✦ Analyze with AI", "btn btn-secondary btn-sm", analyzeScope);
-    go.disabled = target.length === 0;
-    go.title = "Ask the content review service for suggestions. You choose what to do with each one.";
-    row.append(go, sel);
     const chips = el("div", "ai-chips");
-    const chip = (label: string, on: boolean, click?: () => void) => {
-      const b = btn(label, `ai-chip${on ? " on" : ""}`, click ?? (() => {}));
-      if (click) b.setAttribute("aria-pressed", String(on)); else b.disabled = true;
-      return b;
-    };
-    if (c.suggestions || aiOnly) chips.append(chip(`${c.suggestions} AI suggestion${c.suggestions === 1 ? "" : "s"}`, aiOnly, () => setAiOnly(!aiOnly)));
-    if (c.outdated) chips.append(chip(`${c.outdated} outdated`, false));
-    if (c.failed) { chips.append(chip(`${c.failed} failed`, false), btn("Retry failed", "btn btn-ghost btn-sm", retryFailed)); }
-    const line = el("div", "hint ai-line", target.length === 0 ? "Select an item to analyze it." : `${pending} to send · ${target.length - pending} already analyzed. Sends copy, layer type, component and screen names to ${serviceName()}.`);
-    host.replaceChildren(row, ...(chips.childElementCount ? [chips] : []), line, ...(note ? [el("div", "ai-note", note)] : []));
-    const cb = document.getElementById("ai-only") as HTMLInputElement | null;
-    if (cb) cb.checked = aiOnly;
-    const lab = document.getElementById("ai-only-label");
-    if (lab) lab.textContent = `AI suggestions (${c.suggestions})`;
+    if (c.outdated) chips.append(el("span", "ai-chip static", `${c.outdated} outdated`));
+    if (c.failed) chips.append(el("span", "ai-chip static", `${c.failed} failed`), btn("Retry failed", "btn btn-ghost btn-sm", retryFailed));
+    const parts: HTMLElement[] = [];
+    if (note) parts.push(el("div", "ai-note", note));
+    if (chips.childElementCount) parts.push(chips);
+    host.hidden = parts.length === 0;
+    host.replaceChildren(...parts);
   }
 
   function setAiOnly(on: boolean) {
+    if (aiOnly === on) return;
     aiOnly = on;
     ctx.filterToggled();
     renderBar();
@@ -206,8 +214,7 @@ export function initAi(ctx: AiContext) {
         body.push(el("div", "hint", "Analyzing…"));
         break;
       case "none":
-        body.push(el("div", "hint", "Not analyzed yet."), ...(ctx.readOnly() ? [] : [retry("Analyze this item", false)]));
-        break;
+        break; // nothing to show yet: the "AI suggestion" button next to the original copy starts it
       case "no_suggestion":
         body.push(el("div", "hint", "The AI had no suggestion for this copy under the current guidelines. That is not a review: it does not mean the copy is approved."), retry("Analyze again"));
         break;
@@ -244,7 +251,19 @@ export function initAi(ctx: AiContext) {
         break;
       }
     }
+    host.hidden = v === "none";
     host.replaceChildren(head, ...body);
+  }
+
+  /** The per-item entry point, next to the original copy. */
+  function askButton(d: DiscoveredText): HTMLButtonElement {
+    const has = entries.has(d.nodeId);
+    const busy = analyzing.has(d.nodeId);
+    const b = btn(busy ? "✦ Asking AI…" : has ? "✦ Ask AI again" : "✦ AI suggestion", "btn btn-secondary btn-sm ai-ask", () => void analyze([d], true));
+    b.id = "ai-ask";
+    b.disabled = busy || ctx.readOnly() || run !== null;
+    b.title = "Ask the content review service for a suggestion for this item. It is a draft: nothing changes until you use it.";
+    return b;
   }
 
   function block(d: DiscoveredText): HTMLElement {
@@ -259,6 +278,8 @@ export function initAi(ctx: AiContext) {
     const d = ctx.selected();
     const host = document.getElementById("ai-block");
     if (d && host) fillBlock(host, d);
+    const ask = document.getElementById("ai-ask");
+    if (d && ask) ask.replaceWith(askButton(d));
   }
 
   function onData(m: Extract<SandboxToUi, { type: "AI_DATA" }>) {
@@ -271,7 +292,7 @@ export function initAi(ctx: AiContext) {
   }
 
   return {
-    view, analyze, cancel, retryFailed, block, refreshBlock, renderBar, onData, setDecision,
+    view, analyze, cancel, retryFailed, block, askButton, refreshBlock, renderBar, onData, setDecision,
     entry: (nodeId: string) => entries.get(nodeId),
     guidelineVersion: () => meta.guidelineVersion,
     isLoaded: () => loaded,
