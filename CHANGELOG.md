@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased (tooling, no plugin change)
+- **Phase B1, rule engine** (`src/guidelines/engine.ts`): applies a stored rule set to copy (replace, remove, capitalize, acronym, regex; single pass; overlapping or conflicting fixes give no recommendation; confidence = lowest rule used) and answers the content review contract as `rulesProvider`, so it runs through the same runner as any provider. Not yet reachable from the plugin UI.
 - **Guideline analyzer, Phase A0** (`provisional-v0`, not the guideline specification): `npm run guidelines:analyze -- <files>` reads Markdown guidelines, classifies every guidance unit (recognized / conversion candidate / needs judgment / invalid / unknown), validates the rules (duplicates, conflicts, self-triggering, broad patterns, capitalization, fragile ids) and writes `report.md`, `report.csv` and `rules.json`. Rule ids come from file + section + trigger (renaming a section changes them; the report warns). The guideline version hashes only the sorted executable rules, so prose edits don't change it. Metrics are estimates of machine-checkability, not quality. Prose is never turned into a rule. Synthetic fixtures in `tests/fixtures/guidelines-synthetic-v0/`. See `docs/guidelines-convention-provisional-v0.md`. Recognizers were adjusted against the first real guideline files (emoji headers, several wrong forms per cell, qualifier/example rows, lookup lists and examples kept out of the percentages).
 
 ## 0.18.3
