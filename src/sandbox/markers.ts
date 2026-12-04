@@ -4,7 +4,7 @@ import { CLUSTER_PX, CLUSTER_RADIUS_PX, MARKER_PX, MARKER_PX_SELECTED, clusterPo
 import { detectSync } from "../shared/ledger.ts";
 import { getApplicationState } from "../shared/status.ts";
 import {
-  AI_MARKER, CLUSTER_MIXED_HEX, MARKER_COLOR, MARKER_GROUP_NAME, kindLabel,
+  AI_GRADIENT, AI_MARKER, CLUSTER_MIXED_HEX, MARKER_COLOR, MARKER_GROUP_NAME, kindLabel,
   markerKind, markerShown, type MarkerFilter, type MarkerKind, type PtKind,
 } from "../shared/markers.ts";
 import type { ReviewRecord } from "../shared/types.ts";
@@ -119,9 +119,12 @@ function paint(kind: PtKind | "mixed"): { r: number; g: number; b: number } {
 }
 
 function styleNode(n: SceneNode & { fills: readonly Paint[] | typeof figma.mixed; name: string }, kind: PtKind | "mixed", name: string): void {
-  if (n.getSharedPluginData(NS, KIND_KEY) !== kind) {
-    n.fills = [{ type: "SOLID", color: paint(kind) }];
-    n.setSharedPluginData(NS, KIND_KEY, kind);
+  const stamp = kind === "ai" ? "ai:pink" : kind; // the stamp changes with the look, so markers drawn in an older colour are restyled
+  if (n.getSharedPluginData(NS, KIND_KEY) !== stamp) {
+    n.fills = kind === "ai"
+      ? [{ type: "GRADIENT_LINEAR", gradientTransform: [[0.7, 0.7, 0], [-0.7, 0.7, 0.3]], gradientStops: [{ position: 0, color: { ...AI_GRADIENT.from, a: 1 } }, { position: 1, color: { ...AI_GRADIENT.to, a: 1 } }] }]
+      : [{ type: "SOLID", color: paint(kind) }];
+    n.setSharedPluginData(NS, KIND_KEY, stamp);
   }
   if (n.name !== name) n.name = name;
 }

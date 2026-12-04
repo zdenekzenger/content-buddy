@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.2 — Suggestion colour
+
+- Suggestions are pink to orange (gradient on chips, progress bar, canvas markers and the filter dot) instead of teal, which read as "approved". Existing markers are restyled on the next refresh.
+- Verified: build, typecheck and tests; look not seen in Figma.
+
 ## 0.20.1 — Rule conflict note on AI suggestions (Phase C4)
 
 - In "Local rules first, then AI", an AI suggestion that a guideline rule would still change is kept as written, shows "Conflicts with a guideline rule…" with what the rule would produce, and its confidence is lowered one step. The AI text is never rewritten. Rules are re-checked on every run, including reused results.

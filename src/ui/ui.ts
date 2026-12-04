@@ -1886,7 +1886,7 @@ $("marker-legend").replaceChildren(...MARKER_KINDS.map((k) => {
 {
   const s = el("span");
   const dot = el("i");
-  dot.style.background = AI_MARKER.hex;
+  dot.style.background = "linear-gradient(135deg, #ec4899, #f97316)";
   dot.style.borderRadius = "3px"; // the canvas marker is a rounded square, unlike the round status dots
   s.append(dot, `${AI_MARKER_LABEL} — a draft from the content review service; not a status`);
   $("marker-legend").append(s);
