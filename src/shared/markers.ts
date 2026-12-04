@@ -47,9 +47,9 @@ export function markerShown(kind: MarkerKind | null, f: MarkerFilter, skipApprov
 
 /** AI suggestion markers are their own kind: a different colour and shape from the status dots, never a status. */
 export type PtKind = MarkerKind | "ai";
-/** Suggestions are pink to orange (a gradient on the canvas, its midpoint as a single colour elsewhere), never green: green reads as "approved". */
-export const AI_MARKER = { r: 0.851, g: 0.263, b: 0.373, hex: "#D9435F" };
-export const AI_GRADIENT = { from: { r: 0.925, g: 0.282, b: 0.6 }, to: { r: 0.976, g: 0.451, b: 0.086 } };
+/** Suggestions are purple to orange (a gradient on the canvas, its midpoint as a single colour elsewhere), never green: green reads as "approved". */
+export const AI_MARKER = { r: 0.494, g: 0.247, b: 0.839, hex: "#7E3FD6" };
+export const AI_GRADIENT = { from: { r: 0.545, g: 0.361, b: 0.965 }, to: { r: 0.976, g: 0.451, b: 0.086 } };
 /** Neutral on purpose: the same marker is drawn for a suggestion from a guideline rule and for one from the AI service. */
 export const AI_MARKER_LABEL = "Suggestion";
 export const kindLabel = (k: PtKind): string => (k === "ai" ? AI_MARKER_LABEL : MARKER_LABEL[k]);

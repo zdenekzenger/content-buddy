@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.3 — Suggestion colour corrected
+
+- Suggestions are purple to orange, not pink to orange (0.20.2).
+
 ## 0.20.2 — Suggestion colour
 
 - Suggestions are pink to orange (gradient on chips, progress bar, canvas markers and the filter dot) instead of teal, which read as "approved". Existing markers are restyled on the next refresh.

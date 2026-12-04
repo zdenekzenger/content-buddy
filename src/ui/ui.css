@@ -458,7 +458,7 @@ body.minimized .topnav-tab, body.minimized .ab-ver { display: none; }
 .filter-pop .hint { margin: -4px 0 2px 24px; }
 
 /* ───────────── AI suggestions (SPEC.md §21): teal, separate from the five review statuses ───────────── */
-:root { --ai: #d9435f; --ai-grad: linear-gradient(135deg, #ec4899, #f97316); }
+:root { --ai: #7e3fd6; --ai-grad: linear-gradient(135deg, #8b5cf6, #f97316); }
 .ai-bar { padding: 8px 12px 0; display: flex; flex-direction: column; gap: 6px; }
 .ai-bar[hidden] { display: none; }
 .ai-row { display: flex; gap: 6px; align-items: center; }

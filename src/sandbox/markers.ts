@@ -119,7 +119,7 @@ function paint(kind: PtKind | "mixed"): { r: number; g: number; b: number } {
 }
 
 function styleNode(n: SceneNode & { fills: readonly Paint[] | typeof figma.mixed; name: string }, kind: PtKind | "mixed", name: string): void {
-  const stamp = kind === "ai" ? "ai:pink" : kind; // the stamp changes with the look, so markers drawn in an older colour are restyled
+  const stamp = kind === "ai" ? "ai:purple" : kind; // the stamp changes with the look, so markers drawn in an older colour are restyled
   if (n.getSharedPluginData(NS, KIND_KEY) !== stamp) {
     n.fills = kind === "ai"
       ? [{ type: "GRADIENT_LINEAR", gradientTransform: [[0.7, 0.7, 0], [-0.7, 0.7, 0.3]], gradientStops: [{ position: 0, color: { ...AI_GRADIENT.from, a: 1 } }, { position: 1, color: { ...AI_GRADIENT.to, a: 1 } }] }]
