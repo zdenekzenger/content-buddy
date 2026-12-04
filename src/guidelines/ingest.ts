@@ -1,5 +1,8 @@
 import { strFromU8, unzipSync } from "fflate";
-import { analyze, type Metrics, type StoredRules } from "./analyze.ts";
+import { analyze } from "./analyze.ts";
+import type { RuleSetSummary, StoredRules } from "./stored.ts";
+
+export type { RuleSetSummary };
 
 // Reads an uploaded guideline package (a zip, or loose .md files) into {name, text} files and builds the rule set.
 // Pure and bounded: runs in the plugin UI, never throws, and every refusal says why. Nothing here touches Figma.
@@ -80,19 +83,6 @@ export function ingestZip(bytes: Uint8Array): Ingested {
   return bound(list, skipped);
 }
 
-/** Small enough to post between the UI and the sandbox: no per-unit detail. */
-export interface RuleSetSummary {
-  convention: string;
-  guidelineVersion: string;
-  files: number;
-  units: number;
-  rules: number;
-  referenceRows: number;
-  metrics: Pick<Metrics, "structured" | "candidates" | "judgment" | "invalid" | "unknown" | "ruleHealth">;
-  errors: number;
-  warnings: number;
-  skipped: Skipped[];
-}
 export interface RuleSetBuild { stored: StoredRules; summary: RuleSetSummary }
 
 /** Parse the files into the rule set the plugin will store, plus a summary for the Settings page. */

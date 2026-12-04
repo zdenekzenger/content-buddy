@@ -2,6 +2,8 @@ import type { MarkerFilter, PtKind } from "./markers.ts";
 import type { HealthReport } from "./health.ts";
 import type { HistoryEntry } from "./history.ts";
 import type { AiEntry, AiDecision } from "./aiState.ts";
+import type { RuleSetState, ReplaceImpact } from "./ruleSet.ts";
+import type { RuleSetSummary, StoredRules } from "../guidelines/stored.ts";
 import type { ApplyMode, ApplyResult, ConflictAction, DiscoveredText, LastImport, RecordPatch, ScanMode, ScanScope, Settings, UiState } from "./types.ts";
 
 // Single source of truth for the UI <-> sandbox protocol (SPEC.md §4).
@@ -20,6 +22,10 @@ export type UiToSandbox =
   | { type: "AI_SAVE"; entries: AiEntry[]; guidelineVersion: string | null }
   | { type: "AI_SET"; nodeId: string; decision: AiDecision }
   | { type: "AI_CLEAR" }
+  | { type: "RULES_GET" }
+  | { type: "RULES_SAVE"; stored: StoredRules; summary: RuleSetSummary; /** the person confirmed the impact shown by RULES_IMPACT */ confirmed: boolean }
+  | { type: "RULES_SUPPRESS"; ruleId: string; suppressed: boolean }
+  | { type: "RULES_CLEAR" }
   | { type: "HEALTH_CHECK" }
   | { type: "RELINK"; recordId: string; nodeId: string }
   | { type: "KEEP_STAMP"; recordId: string; nodeId: string }
@@ -73,6 +79,8 @@ export type SandboxToUi =
   | { type: "LAST_IMPORT"; lastImport: LastImport | null }
   | { type: "IMPORT_DONE"; items: DiscoveredText[]; failed: { nodeId: string; reason: string }[] }
   | { type: "AI_DATA"; entries: AiEntry[]; guidelineVersion: string | null }
+  | { type: "RULES_DATA"; state: RuleSetState }
+  | { type: "RULES_IMPACT"; guidelineVersion: string; impact: ReplaceImpact }
   | { type: "HEALTH_RESULT"; report: HealthReport; corruptKeys: number }
   | { type: "HEALTH_ACTION"; action: "relink" | "keep" | "forget"; recordId: string; ok: boolean; message: string }
   | { type: "SELECTED"; count: number; otherPages: number }

@@ -1,5 +1,6 @@
 import { AI_CHUNK_PREFIX, AI_META_KEY, NS } from "../shared/config.ts";
 import { evict, packEntries, unpackChunk, type AiDecision, type AiEntry, type AiMeta } from "../shared/aiState.ts";
+import type { AiBrief } from "../shared/ruleSet.ts";
 import { loadSettings } from "./settings.ts";
 import { setAiMarkers, syncMarkers } from "./markers.ts";
 import { post } from "./util.ts";
@@ -58,6 +59,12 @@ async function refreshMarkers(): Promise<void> {
   const s = await loadSettings();
   setAiMarkers([...entries.values()], meta, s.aiShowLow);
   await syncMarkers();
+}
+
+/** What the rule-set replacement needs to know about stored AI results. */
+export function aiBriefs(): AiBrief[] {
+  load();
+  return [...entries.values()].map((e) => ({ guidelineVersion: e.guidelineVersion, kind: e.outcome.kind, decision: e.decision }));
 }
 
 export function sendAi(): void {

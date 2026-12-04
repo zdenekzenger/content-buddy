@@ -2,7 +2,11 @@ import { classifyProse } from "./classify.ts";
 import { baseName, hash64, normSection, normText, tidy } from "./hash.ts";
 import { classifyTable, CONVENTION, ruleFromBlock, ruleFromRow, type Rule, type TableClass } from "./rules.ts";
 import { splitUnits, type Unit } from "./units.ts";
+import { compareBaseline, type BaselineDiff, type StoredRule, type StoredRules } from "./stored.ts";
 import { validateRules, type Finding } from "./validate.ts";
+
+export { compareBaseline };
+export type { BaselineDiff, StoredRule, StoredRules };
 
 export { CONVENTION };
 
@@ -36,18 +40,6 @@ export interface Metrics {
 export interface FileSummary { file: string; units: number; rules: number; candidates: number; judgment: number; invalid: number; unknown: number }
 export interface SectionSummary { file: string; section: string[]; units: number; rules: number; candidates: number; judgment: number; invalid: number; unknown: number }
 export interface TableInfo { file: string; section: string[]; line: number; kind: TableClass["kind"]; rows: number; why?: string }
-
-export interface StoredRule { id: string; kind: Rule["kind"]; trigger: string; replacement: string | null; caseSensitive: boolean; wholeWord: boolean; confidence: Rule["confidence"]; file: string; section: string[]; line: number }
-export interface StoredRules { convention: string; guidelineVersion: string; rules: StoredRule[] }
-
-export interface BaselineDiff {
-  added: StoredRule[]; removed: StoredRule[];
-  /** Same behaviour, different id: suppressions of the old id no longer apply to it. */
-  idChanged: { before: StoredRule; after: StoredRule }[];
-  /** Same id, different behaviour. */
-  behaviorChanged: { before: StoredRule; after: StoredRule }[];
-  versionChanged: boolean;
-}
 
 export interface Analysis {
   convention: string;
@@ -87,22 +79,6 @@ export const toStored = (rules: readonly Rule[]): StoredRules => ({
   guidelineVersion: guidelineVersionOf(rules),
   rules: rules.map((r) => ({ id: r.id, kind: r.kind, trigger: r.trigger, replacement: r.replacement, caseSensitive: r.caseSensitive, wholeWord: r.wholeWord, confidence: r.confidence, file: r.source.file, section: r.source.section, line: r.source.line })),
 });
-
-const behavior = (r: StoredRule): string => JSON.stringify([r.kind, r.caseSensitive ? r.trigger : normText(r.trigger), r.replacement, r.caseSensitive, r.wholeWord, r.confidence]);
-
-export function compareBaseline(prev: StoredRules, next: StoredRules): BaselineDiff {
-  const pById = new Map(prev.rules.map((r) => [r.id, r])), nById = new Map(next.rules.map((r) => [r.id, r]));
-  const added = next.rules.filter((r) => !pById.has(r.id)), removed = prev.rules.filter((r) => !nById.has(r.id));
-  const idChanged: BaselineDiff["idChanged"] = [];
-  const left = [...removed];
-  const stillAdded: StoredRule[] = [];
-  for (const a of added) {
-    const i = left.findIndex((r) => behavior(r) === behavior(a));
-    if (i >= 0) { idChanged.push({ before: left[i]!, after: a }); left.splice(i, 1); } else stillAdded.push(a);
-  }
-  const behaviorChanged = next.rules.flatMap((n) => { const p = pById.get(n.id); return p && behavior(p) !== behavior(n) ? [{ before: p, after: n }] : []; });
-  return { added: stillAdded, removed: left, idChanged, behaviorChanged, versionChanged: prev.guidelineVersion !== next.guidelineVersion };
-}
 
 export function analyze(files: { name: string; text: string }[], opts: { baseline?: StoredRules } = {}): Analysis {
   const units: ClassifiedUnit[] = [];

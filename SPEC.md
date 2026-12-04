@@ -60,6 +60,11 @@ Conflict example: baseline "Submit request", proposed "Send request", design now
 | `AI_SAVE` | UI → sandbox | `{entries, guidelineVersion}` | Upsert results; persisted in chunks; AI markers resync |
 | `AI_SET` | UI → sandbox | `{nodeId, decision}` | active / dismissed / used |
 | `AI_CLEAR` | UI → sandbox | — | Delete stored AI results (replies `AI_DATA`) |
+| `RULES_GET` / `RULES_DATA` | UI → sandbox / sandbox → UI | — / `{state:{stored,meta,suppressions}}` | Load the stored guideline rule set (§22). No UI handler until Phase B4 |
+| `RULES_SAVE` | UI → sandbox | `{stored, summary, confirmed}` | Replace the rule set. Without `confirmed`, a replacement that would invalidate work is not written and `RULES_IMPACT` is sent |
+| `RULES_IMPACT` | sandbox → UI | `{guidelineVersion, impact}` | What replacing would invalidate: open suggestions, dismissals, orphaned suppressions |
+| `RULES_SUPPRESS` | UI → sandbox | `{ruleId, suppressed}` | Suppress or restore one rule (stored apart from the rules) |
+| `RULES_CLEAR` | UI → sandbox | — | Delete the stored rule set; suppressions are kept |
 | `GET_SETTINGS` / `SAVE_SETTINGS` | UI → sandbox | settings | Per-user settings in clientStorage |
 | `SETTINGS` | sandbox → UI | reviewerName, includeInstanceText | Current settings |
 | `RECORD_SAVED` | sandbox → UI | item | Updated item with record |
@@ -342,3 +347,14 @@ Other caps: canvas markers 3,000 (reported), apply batch 500, file health check 
 **UI.** `#ai-bar` (Analyze with AI, scope list/selected item, progress, Cancel, chips, Retry failed, note), `#ai-block` in the detail view (state-specific copy and actions), row tag, `AI suggestions (n)` filter (independent of the status filter; `inList` = status rule AND AI rule), Settings → AI suggestions (Service URL, test behavior, show low confidence, Clear).
 
 **Verified:** build and typecheck; headless tests (`tests/ai.test.ts`, `tests/ai.sandbox.test.ts`: contract validation, every mock response kind, batching, partial failure, timeout, cancel, cache planning, storage round trip, eviction, markers, clustering, provenance); the UI in a browser harness with a faked sandbox (list tag, detail block, Use suggestion, mixed and timeout/cancel states). **Not verified in Figma:** canvas markers and clustering with real nodes, plugin-data limits at several thousand suggestions, and any real service (CORS from the plugin iframe, latency, the manifest domain).
+
+## 22. Guideline rule set (Phase B3, not yet reachable from the UI)
+
+The local-rules provider runs rules parsed from uploaded guideline Markdown (convention `provisional-v0`, docs/guidelines-convention-provisional-v0.md). This section covers how they are kept.
+
+- **Where:** document root shared plugin data: chunked JSON `g:<n>` (≤40,000 characters each, ≤5,000 rules), `g:meta` (convention, guideline version, when, who, summary for Settings) and `g:sup` (suppressions, ≤2,000). Separate from review records (`r:`) and AI results (`a:`). Everyone who opens the file shares it.
+- **It is a copy** of what the uploaded guidelines said. Deleting it changes no review record; a suggestion already used keeps its text and provenance.
+- **Suppressions** reference stable rule ids and are stored apart from the rules, so a new upload never deletes a person's decision. Renaming or moving a section changes the ids under it: its suppressions stop applying and the confirmation says how many.
+- **Replacing** needs confirmation only when the new guideline version would invalidate work: open or dismissed suggestions made under the current version, or suppressions whose rule is gone. The first upload, and an upload with the same version, never ask. The check runs in the sandbox, so the UI cannot skip it by accident: without `confirmed`, nothing is written.
+- **Clearing** removes the rules and meta, keeps suppressions.
+- Damaged chunks lose only their own rules; they never stop the plugin.

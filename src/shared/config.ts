@@ -65,3 +65,8 @@ export const AI = {
 /** Document keys for stored AI results: chunked `a:<n>` plus `a:meta`. Separate from review records (`r:`). */
 export const AI_CHUNK_PREFIX = "a:";
 export const AI_META_KEY = "a:meta";
+
+/** Document keys for the guideline rule set: chunked `g:<n>`, `g:meta` (version, who, when, summary) and `g:sup` (suppressions). */
+export const RULES_CHUNK_PREFIX = "g:";
+export const RULES_META_KEY = "g:meta";
+export const RULES_SUPPRESS_KEY = "g:sup";
