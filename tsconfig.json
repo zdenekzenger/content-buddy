@@ -25,6 +25,7 @@
     "src",
     "tests",
     "build",
-    "tools"
+    "tools",
+    "spike"
   ]
 }

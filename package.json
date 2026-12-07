@@ -9,7 +9,8 @@
     "watch": "node build/build.mjs --watch",
     "test": "node --test \"tests/*.test.ts\"",
     "verify": "npm run build && npm test",
-    "guidelines:analyze": "node tools/guidelines-analyze.ts"
+    "guidelines:analyze": "node tools/guidelines-analyze.ts",
+    "spike:build": "tsc --noEmit -p . && esbuild spike/code.ts --bundle --target=es2020 --format=iife --outfile=spike/code.js"
   },
   "devDependencies": {
     "@figma/plugin-typings": "1.143.0",

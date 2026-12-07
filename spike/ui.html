@@ -1,0 +1,41 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;font:12px/1.4 system-ui,sans-serif;color:#242b33;background:#fafafa;display:flex;flex-direction:column;height:100vh}
+.bar{padding:10px 12px;border-bottom:1px solid #e1e7ed;background:#fff}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+button{font:inherit;border:1px solid #bbc4cc;background:#fff;border-radius:6px;padding:6px 10px;cursor:pointer}
+button.w{border-color:#c2410c;color:#9a3412}
+button.p{background:#282b2e;color:#fff;border-color:#282b2e}
+.note{color:#5f656c;margin-top:4px}
+textarea{flex:1;margin:10px 12px;border:1px solid #bbc4cc;border-radius:6px;padding:8px;font:11px/1.4 ui-monospace,Menlo,monospace;resize:none}
+</style></head><body>
+<div class="bar">
+ <b>Content Buddy spike</b> · reads facts about your file, prints JSON. Use a TEST file.
+ <div class="note">Select text layers, a frame, or an instance (nothing selected = current page, first 300 text layers).</div>
+ <div class="row">
+  <button class="p" data-m="probe">1. Probe selection</button>
+ </div>
+ <div class="note">Detach / replace test (writes plugin data only):</div>
+ <div class="row">
+  <button class="w" data-m="stamp">2a. Stamp selection</button>
+  <button data-m="check">2b. Check stamps (after you change the design)</button>
+  <button data-m="clear">Clear stamps</button>
+ </div>
+ <div class="note">Changes one text layer inside an instance, then puts it back:</div>
+ <div class="row"><button class="w" data-m="write">3. Write test</button></div>
+ <div class="row"><button id="copy">Copy result</button><button data-m="close">Close</button></div>
+</div>
+<textarea id="out" readonly placeholder="Results appear here. Press Copy result and paste them to Claude."></textarea>
+<script>
+document.querySelectorAll("button[data-m]").forEach(function(b){b.addEventListener("click",function(){
+  document.getElementById("out").value="Working…";
+  parent.postMessage({pluginMessage:{type:b.getAttribute("data-m")}},"*");
+});});
+window.onmessage=function(e){var m=e.data&&e.data.pluginMessage;if(!m||m.type!=="report")return;
+  document.getElementById("out").value="# "+m.title+"\n"+JSON.stringify(m.report,null,1);};
+document.getElementById("copy").addEventListener("click",function(){
+  var t=document.getElementById("out");t.select();
+  try{document.execCommand("copy");}catch(e){}
+});
+</script></body></html>
