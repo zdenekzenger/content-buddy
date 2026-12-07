@@ -1,7 +1,7 @@
 import { SCAN, UI, VERSION } from "../shared/config.ts";
 import type { UiToSandbox } from "../shared/messages.ts";
 import { aiSettingsChanged, clearAi, flushAi, saveAi, sendAi, setAiDecision } from "./ai.ts";
-import { clearRules, saveRules, sendRules, setSuppressed } from "./rules.ts";
+import { clearRules, decideProposal, saveRules, sendRules, setSuppressed } from "./rules.ts";
 import { runApply } from "./apply.ts";
 import { forgetRecord, keepStamp, relink, runHealthCheck, selectNodes } from "./health.ts";
 import { openHistoryPage, sendHistory } from "./history.ts";
@@ -134,7 +134,10 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
         sendRules();
         break;
       case "RULES_SAVE":
-        saveRules(msg.stored, msg.summary, msg.confirmed);
+        saveRules(msg.stored, msg.summary, msg.confirmed, msg.proposals);
+        break;
+      case "RULES_PROPOSAL":
+        decideProposal(msg.id, msg.action, msg.replacement);
         break;
       case "RULES_SUPPRESS":
         setSuppressed(msg.ruleId, msg.suppressed);
@@ -228,7 +231,7 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
     console.error("[ContentBuddy]", e);
     // Writes can fail for view-only users; say so plainly instead of a raw API error.
     const raw = e instanceof Error ? e.message : String(e);
-    const writes = msg.type === "SAVE_RECORD" || msg.type === "RESOLVE_CONFLICT" || msg.type === "APPLY" || msg.type === "APPLY_BATCH" || msg.type === "REVERT" || msg.type === "IMPORT_RECORDS" || msg.type === "RELINK" || msg.type === "KEEP_STAMP" || msg.type === "FORGET_RECORD" || msg.type === "AI_SAVE" || msg.type === "AI_SET" || msg.type === "AI_CLEAR" || msg.type === "RULES_SAVE" || msg.type === "RULES_SUPPRESS" || msg.type === "RULES_CLEAR";
+    const writes = msg.type === "SAVE_RECORD" || msg.type === "RESOLVE_CONFLICT" || msg.type === "APPLY" || msg.type === "APPLY_BATCH" || msg.type === "REVERT" || msg.type === "IMPORT_RECORDS" || msg.type === "RELINK" || msg.type === "KEEP_STAMP" || msg.type === "FORGET_RECORD" || msg.type === "AI_SAVE" || msg.type === "AI_SET" || msg.type === "AI_CLEAR" || msg.type === "RULES_SAVE" || msg.type === "RULES_PROPOSAL" || msg.type === "RULES_SUPPRESS" || msg.type === "RULES_CLEAR";
     const message = writes ? `Could not complete that change. You may not have edit access to this file. (${raw})` : raw;
     post({ type: "ERROR", context: msg.type, message });
   }

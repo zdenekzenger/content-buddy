@@ -1,7 +1,7 @@
 import { buildRuleSet, ingestFiles, ingestZip, type Ingested, type RuleSetBuild } from "../guidelines/ingest.ts";
 import { toCsvReport, toMarkdown } from "../guidelines/report.ts";
 import type { SandboxToUi, UiToSandbox } from "../shared/messages.ts";
-import { EMPTY_RULESET, type ReplaceImpact, type RuleSetState } from "../shared/ruleSet.ts";
+import { EMPTY_PROPOSALS, EMPTY_RULESET, type Proposal, type ReplaceImpact, type RuleSetState } from "../shared/ruleSet.ts";
 
 /**
  * Settings → Guidance source → Local guideline rules (SPEC.md §22). Reads an uploaded zip or .md files in this window,
@@ -51,7 +51,7 @@ export function initRules(ctx: RulesContext) {
 
   const fmt = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
   const ruleLabel = (id: string): string => {
-    const r = state.stored?.rules.find((x) => x.id === id);
+    const r = state.stored?.rules.find((x) => x.id === id) ?? state.proposals.accepted.find((x) => x.id === id);
     return r ? (r.replacement === null ? `Remove “${r.trigger}”` : `“${r.trigger}” → “${r.replacement}”`) : `A rule that is not in the current set (${id})`;
   };
 
@@ -108,9 +108,59 @@ export function initRules(ctx: RulesContext) {
     host.replaceChildren(el("div", "label", `Suppressed rules (${state.suppressions.length})`), el("div", "hint", "A suppressed rule is skipped when checking copy. It is kept apart from the rules, so a new upload does not delete it."), list);
   }
 
+  /** One proposed rule: the sentence it came from, the wording, and Accept / Ignore. Nothing runs until Accept. */
+  function proposalRow(p: Proposal): HTMLElement {
+    const li = el("li", "rules-prop");
+    li.append(el("div", "rules-prop-text", `“${p.text}”`), el("div", "hint", `${p.file}:${p.line}${p.section.length ? " · " + p.section.join(" › ") : ""}`));
+    const line = el("div", "rules-prop-rule");
+    let input: HTMLInputElement | null = null;
+    if (p.kind === "capitalize") line.append(el("span", "", `Always write “${p.trigger}” exactly like this.`));
+    else if (p.replacement !== null) line.append(el("span", "", `Replace “${p.trigger}” with “${p.replacement}”`));
+    else {
+      line.append(el("span", "", `Replace “${p.trigger}” with:`));
+      input = el("input", "field") as HTMLInputElement;
+      input.type = "text"; input.maxLength = 80; input.placeholder = "the wording to use instead"; input.setAttribute("aria-label", `Wording to use instead of ${p.trigger}`);
+      line.append(input);
+    }
+    const acts = el("div", "btn-row");
+    const accept = btn("Accept rule", "btn btn-secondary btn-sm", () => ctx.send({ type: "RULES_PROPOSAL", id: p.id, action: "accept", ...(input ? { replacement: input.value } : {}) }));
+    accept.disabled = ctx.readOnly();
+    const ignore = btn("Ignore", "btn btn-ghost btn-sm", () => ctx.send({ type: "RULES_PROPOSAL", id: p.id, action: "ignore" }));
+    ignore.disabled = ctx.readOnly();
+    acts.append(accept, ignore);
+    li.append(line, acts);
+    return li;
+  }
+
+  function renderProposals() {
+    const host = $("rules-proposals");
+    const { pending: pend, ignored, accepted } = state.proposals;
+    const total = pend.length + ignored.length + accepted.length;
+    host.hidden = total === 0;
+    if (total === 0) return;
+    $("rules-prop-sum").textContent = `Rules proposed from text (${pend.length} waiting${accepted.length ? ` · ${accepted.length} accepted` : ""})`;
+    const body = $("rules-prop-body");
+    const parts: HTMLElement[] = [el("div", "hint", "These sentences in your guidelines name the wording. They are not rules until you accept them, and accepted rules are kept when you upload updated guidelines.")];
+    if (pend.length) { const ul = el("ul", "rules-props"); for (const p of pend) ul.append(proposalRow(p)); parts.push(ul); }
+    if (accepted.length) {
+      parts.push(el("div", "label", `Accepted (${accepted.length})`));
+      const ul = el("ul", "rules-sup");
+      for (const r of accepted) { const li = el("li"); li.append(el("span", "", ruleLabel(r.id)), btn("Undo", "btn btn-ghost btn-sm", () => ctx.send({ type: "RULES_PROPOSAL", id: r.id, action: "undo" }))); ul.append(li); }
+      parts.push(ul);
+    }
+    if (ignored.length) {
+      parts.push(el("div", "label", `Ignored (${ignored.length})`));
+      const ul = el("ul", "rules-sup");
+      for (const p of ignored) { const li = el("li"); li.append(el("span", "", `“${p.trigger}”${p.replacement ? ` → “${p.replacement}”` : ""}`), btn("Reconsider", "btn btn-ghost btn-sm", () => ctx.send({ type: "RULES_PROPOSAL", id: p.id, action: "undo" }))); ul.append(li); }
+      parts.push(ul);
+    }
+    body.replaceChildren(...parts);
+  }
+
   function render() {
     renderStatus();
     renderCoverage();
+    renderProposals();
     renderSuppressed();
   }
 
@@ -123,7 +173,7 @@ export function initRules(ctx: RulesContext) {
     if (impact.orphanedSuppressions) lines.push(`${impact.orphanedSuppressions} suppressed rule${impact.orphanedSuppressions === 1 ? "" : "s"} no longer exist${impact.orphanedSuppressions === 1 ? "s" : ""} in the new files${impact.renamed ? ` (${impact.renamed} look renamed or moved: the rule is there, under a new id)` : ""}, so the suppression will stop applying.`);
     const diff = `${impact.added} added · ${impact.removed} removed · ${impact.changed} changed`;
     const acts = el("div", "btn-row");
-    acts.append(btn("Replace guidelines", "btn btn-primary btn-sm", () => { if (pending) ctx.send({ type: "RULES_SAVE", stored: pending.stored, summary: pending.summary, confirmed: true }); }), btn("Cancel", "btn btn-ghost btn-sm", () => { pending = null; msg = "The upload was cancelled. Nothing changed."; renderConfirm(null); render(); }));
+    acts.append(btn("Replace guidelines", "btn btn-primary btn-sm", () => { if (pending) ctx.send({ type: "RULES_SAVE", stored: pending.stored, summary: pending.summary, confirmed: true, proposals: pending.proposals }); }), btn("Cancel", "btn btn-ghost btn-sm", () => { pending = null; msg = "The upload was cancelled. Nothing changed."; renderConfirm(null); render(); }));
     host.replaceChildren(el("div", "ai-title", "Replace the current guidelines?"), ...lines.map((l) => el("div", "ai-reason", l)), el("div", "hint", `Rules: ${diff}. Review statuses and proposals are not touched.`), acts);
     host.hidden = false;
   }
@@ -147,7 +197,7 @@ export function initRules(ctx: RulesContext) {
       pending = build;
       msg = `Parsed ${ing.files.length} file${ing.files.length === 1 ? "" : "s"}: ${build.stored.rules.length} rules. Saving…`;
       render();
-      ctx.send({ type: "RULES_SAVE", stored: build.stored, summary: build.summary, confirmed: false });
+      ctx.send({ type: "RULES_SAVE", stored: build.stored, summary: build.summary, confirmed: false, proposals: build.proposals });
     } catch (e) {
       pending = null;
       msg = `The guidelines could not be read${e instanceof Error ? `: ${e.message}` : ""}.`;
@@ -156,7 +206,7 @@ export function initRules(ctx: RulesContext) {
   }
 
   function onData(m: Extract<SandboxToUi, { type: "RULES_DATA" }>) {
-    state = m.state;
+    state = { ...m.state, proposals: m.state.proposals ?? EMPTY_PROPOSALS };
     if (pending && state.stored && state.stored.guidelineVersion === pending.stored.guidelineVersion) {
       pending = null;
       msg = "Guidelines loaded. Suggestions are checked against these rules when the source is “Local guideline rules”.";

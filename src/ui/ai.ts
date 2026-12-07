@@ -73,8 +73,8 @@ export function initAi(ctx: AiContext) {
   const view = (d: DiscoveredText): AiView => aiView(entries.get(d.nodeId), d, curMeta(), showLow());
   const useRules = () => ctx.settings().guidanceSource === "rules";
   /** The version suggestions made now are stamped with: for rules it also reflects which rules are suppressed. */
-  const rulesVersion = (): string | null => { const r = ctx.rules(); return r.stored ? effectiveVersion(r.stored, r.suppressions) : null; };
-  const rulesProv = (): ReviewProvider => { const r = ctx.rules(); return rulesProvider({ rules: activeRules(r.stored, r.suppressions), guidelineVersion: rulesVersion() ?? "none" }); };
+  const rulesVersion = (): string | null => { const r = ctx.rules(); return r.stored ? effectiveVersion(r.stored, r.suppressions, r.proposals.accepted) : null; };
+  const rulesProv = (): ReviewProvider => { const r = ctx.rules(); return rulesProvider({ rules: activeRules(r.stored, r.suppressions, r.proposals.accepted), guidelineVersion: rulesVersion() ?? "none" }); };
   const serviceProv = (): ReviewProvider => { const s = ctx.settings(); return s.aiEndpoint ? httpProvider(s.aiEndpoint) : mockProvider({ mode: s.aiMockMode }); };
   const provider = (): ReviewProvider => (ctx.settings().guidanceSource === "rules" ? rulesProv() : serviceProv());
   /** "Local rules first, then AI" is only in effect when rules are loaded; otherwise everything goes to the service. */
@@ -117,7 +117,7 @@ export function initAi(ctx: AiContext) {
           const at = new Date().toISOString();
           for (const it of r.items) for (const d of groups.targets.get(it.id) ?? []) {
             const raw: AiOutcome = r.outcomes.get(it.id) ?? { kind: "failed", error: "No result for this item" };
-            const o = source === "rules" ? raw : flagRuleConflict(raw, activeRules(ctx.rules().stored, ctx.rules().suppressions));
+            const o = source === "rules" ? raw : flagRuleConflict(raw, activeRules(ctx.rules().stored, ctx.rules().suppressions, ctx.rules().proposals.accepted));
             analyzing.delete(d.nodeId);
             run!.done++;
             if (!canReplace(entries.get(d.nodeId))) continue; // a suggestion already used stays as it is
@@ -344,7 +344,7 @@ export function initAi(ctx: AiContext) {
   /** The rules behind a rule suggestion, each with a way to stop using it: the person decides, nothing is hidden. */
   function ruleList(ids: string[]): HTMLElement | null {
     const st = ctx.rules();
-    const live = ids.flatMap((id) => { const r = st.stored?.rules.find((x) => x.id === id); return r ? [r] : []; });
+    const live = ids.flatMap((id) => { const r = st.stored?.rules.find((x) => x.id === id) ?? st.proposals.accepted.find((x) => x.id === id); return r ? [r] : []; });
     if (live.length === 0) return null;
     const host = el("div", "ai-rules");
     host.append(el("div", "hint", live.length === 1 ? "Rule used" : "Rules used"));

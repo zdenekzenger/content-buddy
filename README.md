@@ -23,7 +23,7 @@ Test checklist: [MANUAL-TESTS.md](MANUAL-TESTS.md).
 Suggestions are drafts: you decide what becomes a proposal, and nothing changes in the design on its own. Settings → Guidelines & AI chooses the source:
 
 - **Content review service (AI)**: copy, layer type, component and screen names of the items you choose are sent to a service that follows [docs/CONTENT-REVIEW-SERVICE.md](docs/CONTENT-REVIEW-SERVICE.md). Without a service URL a built-in test service answers (Demo).
-- **Local guideline rules**: upload your guideline Markdown (a `.zip` or `.md` files). Tables and `cb-rule` blocks become rules that run in the plugin window; prose is never turned into a rule. The format is the provisional convention in [docs/guidelines-convention-provisional-v0.md](docs/guidelines-convention-provisional-v0.md). `npm run guidelines:analyze` reports how much of a guideline set is machine-checkable.
+- **Local guideline rules**: upload your guideline Markdown (a `.zip` or `.md` files). Tables and `cb-rule` blocks become rules that run in the plugin window; prose is never turned into a rule by itself: sentences that name the wording are offered as proposals you can accept. The format is the provisional convention in [docs/guidelines-convention-provisional-v0.md](docs/guidelines-convention-provisional-v0.md). `npm run guidelines:analyze` reports how much of a guideline set is machine-checkable.
 - **Local rules first, then AI**: rules check every item; only items no rule covers go to the service.
 
 ## Data handling

@@ -1,4 +1,4 @@
-import { classifyProse } from "./classify.ts";
+import { classifyProse, type ProseProposal } from "./classify.ts";
 import { baseName, hash64, normSection, normText, tidy } from "./hash.ts";
 import { classifyTable, CONVENTION, ruleFromBlock, ruleFromRow, type Rule, type TableClass } from "./rules.ts";
 import { splitUnits, type Unit } from "./units.ts";
@@ -17,6 +17,7 @@ export interface ClassifiedUnit {
   reason: string;
   ruleId?: string;
   suggestion?: string;
+  proposal?: ProseProposal;
 }
 
 export interface Metric { count: number; percent: number | null }
@@ -118,7 +119,7 @@ export function analyze(files: { name: string; text: string }[], opts: { baselin
       // A ✅/❌ line is a worked example of good or bad copy: useful as test data later, not a rule and not guidance to count.
       if (/^[✅❌✔✖✓✗]/u.test(u.text)) { units.push({ ...base, cls: "reference", reason: "Good/bad example (data, not guidance)" }); continue; }
       const p = classifyProse(u.text);
-      units.push({ ...base, cls: p.cls, reason: p.reason, ...(p.suggestion ? { suggestion: p.suggestion } : {}) });
+      units.push({ ...base, cls: p.cls, reason: p.reason, ...(p.suggestion ? { suggestion: p.suggestion } : {}), ...(p.proposal ? { proposal: p.proposal } : {}) });
     }
   }
 

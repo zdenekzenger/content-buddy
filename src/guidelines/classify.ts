@@ -3,19 +3,20 @@ import { tidy } from "./hash.ts";
 // Classification of PROSE units. This is analysis only: nothing here ever produces an executable rule.
 
 export type ProseClass = "candidate" | "judgment" | "unknown";
-export interface ProseResult { cls: ProseClass; reason: string; /** Markdown the author could write instead (candidates only). */ suggestion?: string }
+export interface ProseProposal { kind: "replace" | "capitalize"; trigger: string; replacement: string | null }
+export interface ProseResult { cls: ProseClass; reason: string; /** Markdown the author could write instead (candidates only). */ suggestion?: string; /** The concrete rule a person could accept (only when the sentence names the wording). Never executed by itself. */ proposal?: ProseProposal }
 
 const Q = "[\"'`]";
 const cell = (s: string) => tidy(s).replace(/\|/g, "\\|");
 const row = (a: string, b: string) => `| Don't use | Use |\n|---|---|\n| ${cell(a)} | ${cell(b)} |`;
 const norm = (s: string) => s.replace(/[‘’‛]/g, "'").replace(/[“”]/g, '"');
 
-const PATTERNS: { re: RegExp; reason: string; make: (m: RegExpExecArray) => string }[] = [
-  { re: new RegExp(`(?:always )?(?:say|use|write|call it) ${Q}(.+?)${Q},? (?:and )?(?:not|instead of|rather than) ${Q}(.+?)${Q}`, "i"), reason: "Names a preferred and a prohibited term", make: (m) => row(m[2]!, m[1]!) },
-  { re: new RegExp(`(?:use|prefer) ${Q}(.+?)${Q} (?:instead of|rather than|over) ${Q}(.+?)${Q}`, "i"), reason: "Names a preferred and a prohibited term", make: (m) => row(m[2]!, m[1]!) },
-  { re: new RegExp(`${Q}(.+?)${Q}\\s*(?:→|->|=>)\\s*${Q}(.+?)${Q}`), reason: "Shows a replacement as an arrow", make: (m) => row(m[1]!, m[2]!) },
-  { re: new RegExp(`(?:don't|do not|never|avoid)\\s+(?:use|using|say|saying|write|writing)\\s+${Q}(.+?)${Q}`, "i"), reason: "Prohibits a phrase", make: (m) => `${row(m[1]!, "(preferred wording, or: Remove phrase)")}` },
-  { re: new RegExp(`capitali[sz]e ${Q}(.+?)${Q}`, "i"), reason: "States a capitalization", make: (m) => `| Term | Capitalize as |\n|---|---|\n| ${cell(m[1]!)} | ${cell(m[1]!)} |` },
+const PATTERNS: { re: RegExp; reason: string; make: (m: RegExpExecArray) => string; prop?: (m: RegExpExecArray) => ProseProposal }[] = [
+  { re: new RegExp(`(?:always )?(?:say|use|write|call it) ${Q}(.+?)${Q},? (?:and )?(?:not|instead of|rather than) ${Q}(.+?)${Q}`, "i"), reason: "Names a preferred and a prohibited term", make: (m) => row(m[2]!, m[1]!), prop: (m) => ({ kind: "replace", trigger: m[2]!, replacement: m[1]! }) },
+  { re: new RegExp(`(?:use|prefer) ${Q}(.+?)${Q} (?:instead of|rather than|over) ${Q}(.+?)${Q}`, "i"), reason: "Names a preferred and a prohibited term", make: (m) => row(m[2]!, m[1]!), prop: (m) => ({ kind: "replace", trigger: m[2]!, replacement: m[1]! }) },
+  { re: new RegExp(`${Q}(.+?)${Q}\\s*(?:→|->|=>)\\s*${Q}(.+?)${Q}`), reason: "Shows a replacement as an arrow", make: (m) => row(m[1]!, m[2]!), prop: (m) => ({ kind: "replace", trigger: m[1]!, replacement: m[2]! }) },
+  { re: new RegExp(`(?:don't|do not|never|avoid)\\s+(?:use|using|say|saying|write|writing)\\s+${Q}(.+?)${Q}`, "i"), reason: "Prohibits a phrase", make: (m) => `${row(m[1]!, "(preferred wording, or: Remove phrase)")}`, prop: (m) => ({ kind: "replace", trigger: m[1]!, replacement: null }) },
+  { re: new RegExp(`capitali[sz]e ${Q}(.+?)${Q}`, "i"), reason: "States a capitalization", make: (m) => `| Term | Capitalize as |\n|---|---|\n| ${cell(m[1]!)} | ${cell(m[1]!)} |`, prop: (m) => ({ kind: "capitalize", trigger: m[1]!, replacement: m[1]! }) },
   { re: new RegExp(`${Q}(.+?)${Q} (?:is|should be) (?:always )?(?:written in )?(?:capitali[sz]ed|lowercase|lower case)`, "i"), reason: "States a capitalization", make: (m) => `| Term | Capitalize as |\n|---|---|\n| ${cell(m[1]!)} | (the casing to use) |` },
   { re: /[Ss]pell out ([A-Z][A-Z0-9&/-]{1,9})\b/, reason: "Describes acronym handling", make: (m) => `| Acronym | Expansion |\n|---|---|\n| ${cell(m[1]!)} | (the full term) |` },
   { re: /\b([A-Z][A-Z0-9&/-]{1,9})\b\s+stands for/, reason: "Describes acronym handling", make: (m) => `| Acronym | Expansion |\n|---|---|\n| ${cell(m[1]!)} | (the full term) |` },
@@ -28,7 +29,7 @@ export function classifyProse(text: string): ProseResult {
   const t = norm(text);
   for (const p of PATTERNS) {
     const m = p.re.exec(t);
-    if (m) return { cls: "candidate", reason: p.reason, suggestion: p.make(m) };
+    if (m) return { cls: "candidate", reason: p.reason, suggestion: p.make(m), ...(p.prop ? { proposal: p.prop(m) } : {}) };
   }
   if (new RegExp(`${Q}[^"'\`]{2,}${Q}`).test(t) && /\b(always|never|avoid|don't|do not|must|should not|shouldn't)\b/i.test(t))
     return { cls: "candidate", reason: "Mentions specific wording with a firm instruction", suggestion: row("(the wording to avoid)", "(the wording to use, or: Remove phrase)") };

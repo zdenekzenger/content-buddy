@@ -1,5 +1,5 @@
 // Tunables live here, not as scattered literals.
-export const VERSION = "0.21.1";
+export const VERSION = "0.22.0";
 
 /** Namespace for shared plugin data (document ledger + node stamps). */
 export const NS = "contentbuddy";
@@ -70,3 +70,7 @@ export const AI_META_KEY = "a:meta";
 export const RULES_CHUNK_PREFIX = "g:";
 export const RULES_META_KEY = "g:meta";
 export const RULES_SUPPRESS_KEY = "g:sup";
+/** Rules proposed from prose: waiting for a decision, ignored, and accepted (the only ones that run). */
+export const RULES_PENDING_KEY = "g:pend";
+export const RULES_IGNORED_KEY = "g:ign";
+export const RULES_ACCEPTED_KEY = "g:acc";

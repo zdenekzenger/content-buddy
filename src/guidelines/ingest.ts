@@ -1,6 +1,7 @@
 import { strFromU8, unzipSync } from "fflate";
 import { analyze, guidelineVersionOf, type Analysis } from "./analyze.ts";
-import type { RuleSetSummary, StoredRules } from "./stored.ts";
+import { proposalsFrom } from "./propose.ts";
+import type { Proposal, RuleSetSummary, StoredRules } from "./stored.ts";
 
 export type { RuleSetSummary };
 
@@ -83,7 +84,7 @@ export function ingestZip(bytes: Uint8Array): Ingested {
   return bound(list, skipped);
 }
 
-export interface RuleSetBuild { stored: StoredRules; summary: RuleSetSummary; /** Kept in memory by the UI for the report download; never posted. */ analysis: Analysis }
+export interface RuleSetBuild { stored: StoredRules; summary: RuleSetSummary; /** Kept in memory by the UI for the report download; never posted. */ analysis: Analysis; /** Rules proposed from prose for a person to accept or ignore (analysis only). */ proposals: Proposal[] }
 
 /**
  * Parse the files into the rule set the plugin will store, plus a summary for the Settings page.
@@ -97,5 +98,5 @@ export function buildRuleSet(files: readonly GuidelineFile[], skipped: readonly 
   const stored: StoredRules = { convention: a.convention, guidelineVersion: guidelineVersionOf(kept), rules: kept.map((r) => ({ id: r.id, kind: r.kind, trigger: r.trigger, replacement: r.replacement, caseSensitive: r.caseSensitive, wholeWord: r.wholeWord, confidence: r.confidence, file: r.source.file, section: r.source.section, line: r.source.line })) };
   const errors = a.findings.filter((f) => f.severity === "error").length;
   const { structured, candidates, judgment, invalid, unknown, ruleHealth } = a.metrics;
-  return { stored, analysis: a, summary: { convention: a.convention, guidelineVersion: stored.guidelineVersion, files: files.length, units: a.metrics.units, rules: kept.length, excluded: a.rules.length - kept.length, referenceRows: a.metrics.referenceRows, metrics: { structured, candidates, judgment, invalid, unknown, ruleHealth }, errors, warnings: a.findings.length - errors, skipped: [...skipped] } };
+  return { stored, analysis: a, proposals: proposalsFrom(a, stored.rules), summary: { convention: a.convention, guidelineVersion: stored.guidelineVersion, files: files.length, units: a.metrics.units, rules: kept.length, excluded: a.rules.length - kept.length, referenceRows: a.metrics.referenceRows, metrics: { structured, candidates, judgment, invalid, unknown, ruleHealth }, errors, warnings: a.findings.length - errors, skipped: [...skipped] } };
 }

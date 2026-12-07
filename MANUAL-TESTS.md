@@ -152,3 +152,6 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 144. In "Local rules first, then AI", an AI suggestion containing wording a rule covers shows the conflict note with the rule result, one step lower confidence, and the text unchanged.
 145. Settings: the four sections switch from the side navigation; changing any option shows "Unsaved changes", Cancel reverts the form, Save settings stores it and the marker clears.
 146. Settings → Guidelines & AI: Demo / Connected service switch; Connected with an empty URL is refused; after saving a URL, reopening Settings shows Connected.
+147. Upload guidelines containing a sentence like Use "Tap" instead of "Click": Settings → Guidelines & AI → Rules proposed from text lists it. Nothing is suggested from it until Accept rule.
+148. Accept a proposal that needs wording: with the box empty an error appears; after typing a replacement the rule is listed under Accepted, and Check suggests it with "Rule used".
+149. Upload updated guidelines: accepted and ignored proposals stay as they were; Undo and Reconsider move them back to waiting.

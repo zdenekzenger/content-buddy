@@ -4,6 +4,11 @@ import type { Rule } from "./rules.ts";
 // The rule set as the plugin stores it, and the comparison of two of them. Pure and small: the plugin sandbox imports this.
 
 export interface StoredRule { id: string; kind: Rule["kind"]; trigger: string; replacement: string | null; caseSensitive: boolean; wholeWord: boolean; confidence: Rule["confidence"]; file: string; section: string[]; line: number }
+/**
+ * A rule the analyzer found in prose and proposes. It is NOT a rule until a person accepts it: "replacement: null" means
+ * the sentence says what to avoid but not what to write instead, so the person has to type it.
+ */
+export interface Proposal { id: string; kind: "replace" | "capitalize"; trigger: string; replacement: string | null; file: string; section: string[]; line: number; reason: string; text: string }
 export interface StoredRules { convention: string; guidelineVersion: string; rules: StoredRule[] }
 
 export interface BaselineDiff {

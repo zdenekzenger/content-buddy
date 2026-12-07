@@ -70,3 +70,33 @@ test("suppressions are stored apart, survive a replace and a clear, and can be l
   setSuppressed(id, false);
   assert.equal(last("RULES_DATA")!.state!.suppressions.length, 0);
 });
+
+const { decideProposal } = await import("../src/sandbox/rules.ts");
+const { proposalsFrom } = await import("../src/guidelines/propose.ts");
+
+test("proposals: pending is stored, accept needs wording, decisions survive a new upload, undo puts it back", () => {
+  clearRules();
+  const text = `${md("Sign in")}\nUse "Tap" instead of "Click".\n\nDon't use "login" as a noun.\n`;
+  const an = analyze([{ name: "g.md", text }]);
+  const s = toStored(an.rules);
+  const props = proposalsFrom(an, s.rules);
+  saveRules(s, { guidelineVersion: s.guidelineVersion, rules: s.rules.length } as unknown as RuleSetSummary, true, props);
+  let st = last("RULES_DATA")!.state as unknown as { proposals: { pending: { id: string; trigger: string }[]; ignored: unknown[]; accepted: { trigger: string }[] } };
+  assert.equal(st.proposals.pending.length, 2);
+  const tap = st.proposals.pending.find((p) => p.trigger === "Click")!, login = st.proposals.pending.find((p) => p.trigger === "login")!;
+  posted.length = 0;
+  decideProposal(login.id, "accept"); // no wording given
+  assert.equal((posted.find((m) => m.type === "ERROR") as { context?: string } | undefined)?.context, "RULES_PROPOSAL");
+  decideProposal(login.id, "accept", "account");
+  decideProposal(tap.id, "ignore");
+  st = last("RULES_DATA")!.state as unknown as typeof st;
+  assert.deepEqual([st.proposals.pending.length, st.proposals.ignored.length, st.proposals.accepted.map((r) => r.trigger)], [0, 1, ["login"]]);
+  // a new upload of the same files does not propose them again
+  saveRules(s, { guidelineVersion: s.guidelineVersion, rules: s.rules.length } as unknown as RuleSetSummary, true, props);
+  st = last("RULES_DATA")!.state as unknown as typeof st;
+  assert.equal(st.proposals.pending.length, 0);
+  decideProposal(login.id, "undo");
+  decideProposal(tap.id, "undo");
+  st = last("RULES_DATA")!.state as unknown as typeof st;
+  assert.deepEqual([st.proposals.pending.length, st.proposals.ignored.length, st.proposals.accepted.length], [2, 0, 0]);
+});

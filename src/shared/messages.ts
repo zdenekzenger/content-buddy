@@ -2,7 +2,7 @@ import type { MarkerFilter, PtKind } from "./markers.ts";
 import type { HealthReport } from "./health.ts";
 import type { HistoryEntry } from "./history.ts";
 import type { AiEntry, AiDecision } from "./aiState.ts";
-import type { RuleSetState, ReplaceImpact } from "./ruleSet.ts";
+import type { RuleSetState, ReplaceImpact, Proposal } from "./ruleSet.ts";
 import type { RuleSetSummary, StoredRules } from "../guidelines/stored.ts";
 import type { ApplyMode, ApplyResult, ConflictAction, DiscoveredText, LastImport, RecordPatch, ScanMode, ScanScope, Settings, UiState } from "./types.ts";
 
@@ -23,7 +23,8 @@ export type UiToSandbox =
   | { type: "AI_SET"; nodeId: string; decision: AiDecision }
   | { type: "AI_CLEAR" }
   | { type: "RULES_GET" }
-  | { type: "RULES_SAVE"; stored: StoredRules; summary: RuleSetSummary; /** the person confirmed the impact shown by RULES_IMPACT */ confirmed: boolean }
+  | { type: "RULES_SAVE"; stored: StoredRules; summary: RuleSetSummary; /** the person confirmed the impact shown by RULES_IMPACT */ confirmed: boolean; /** rules proposed from prose in this upload: pending a decision, never run */ proposals?: Proposal[] }
+  | { type: "RULES_PROPOSAL"; id: string; action: "accept" | "ignore" | "undo"; /** the wording to use instead, when the sentence did not say */ replacement?: string }
   | { type: "RULES_SUPPRESS"; ruleId: string; suppressed: boolean }
   | { type: "RULES_CLEAR" }
   | { type: "HEALTH_CHECK" }

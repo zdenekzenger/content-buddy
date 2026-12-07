@@ -1,5 +1,6 @@
 import { hash64 } from "../guidelines/hash.ts";
-import { compareBaseline, type RuleSetSummary, type StoredRule, type StoredRules } from "../guidelines/stored.ts";
+import { compareBaseline, type Proposal, type RuleSetSummary, type StoredRule, type StoredRules } from "../guidelines/stored.ts";
+export type { Proposal };
 
 // The guideline rule set the plugin keeps in the Figma file, and the rules for replacing it. Pure: the sandbox does the
 // reading and writing (src/sandbox/rules.ts). Suppressions are stored apart from the rules and name rule ids, so a new
@@ -8,13 +9,24 @@ import { compareBaseline, type RuleSetSummary, type StoredRule, type StoredRules
 export const RULES_CHUNK_CHARS = 40_000;
 export const RULES_MAX = 5000;
 export const SUPPRESSIONS_MAX = 2000;
+export const PENDING_MAX = 60;
+export const IGNORED_MAX = 60;
+export const ACCEPTED_MAX = 200;
+/** One plugin-data entry must stay well under 100 kB. */
+export const PROPOSAL_ENTRY_MAX_CHARS = 90_000;
 
 export interface Suppression { ruleId: string; at: string; by: string | null }
 export interface RuleSetMeta { convention: string; guidelineVersion: string; at: string; by: string | null; summary: RuleSetSummary | null }
 
 /** What the sandbox hands the UI: everything about the stored rule set. */
-export interface RuleSetState { stored: StoredRules | null; meta: RuleSetMeta | null; suppressions: Suppression[] }
-export const EMPTY_RULESET: RuleSetState = { stored: null, meta: null, suppressions: [] };
+export interface RuleSetState { stored: StoredRules | null; meta: RuleSetMeta | null; suppressions: Suppression[]; proposals: Proposals }
+/**
+ * Rules proposed from prose and what the person decided. Kept apart from the rule set, like suppressions, so uploading
+ * updated guidelines never deletes a decision. Accepted rules run alongside the uploaded ones.
+ */
+export interface Proposals { pending: Proposal[]; ignored: Proposal[]; accepted: StoredRule[] }
+export const EMPTY_PROPOSALS: Proposals = { pending: [], ignored: [], accepted: [] };
+export const EMPTY_RULESET: RuleSetState = { stored: null, meta: null, suppressions: [], proposals: EMPTY_PROPOSALS };
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const KINDS = ["replace", "remove", "capitalize", "acronym", "regex"];
@@ -68,11 +80,30 @@ export function parseSuppressions(json: string): Suppression[] {
   return v.flatMap((s): Suppression[] => isObj(s) && typeof s.ruleId === "string" ? [{ ruleId: s.ruleId, at: typeof s.at === "string" ? s.at : "", by: typeof s.by === "string" ? s.by : null }] : []).slice(0, SUPPRESSIONS_MAX);
 }
 
-/** Rules the engine may run: everything not suppressed. */
-export const activeRules = (stored: StoredRules | null, suppressions: readonly Suppression[]): StoredRule[] => {
+export function parseProposalList(json: string): Proposal[] {
+  let v: unknown;
+  try { v = JSON.parse(json); } catch { return []; }
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((p): Proposal[] => {
+    if (!isObj(p) || typeof p.id !== "string" || typeof p.trigger !== "string" || (p.kind !== "replace" && p.kind !== "capitalize")) return [];
+    if (p.replacement !== null && typeof p.replacement !== "string") return [];
+    return [{ id: p.id, kind: p.kind, trigger: p.trigger, replacement: p.replacement as string | null, file: typeof p.file === "string" ? p.file : "", section: Array.isArray(p.section) ? p.section.filter((x): x is string => typeof x === "string") : [], line: typeof p.line === "number" ? p.line : 0, reason: typeof p.reason === "string" ? p.reason : "", text: typeof p.text === "string" ? p.text : "" }];
+  });
+}
+
+const key = (r: Pick<StoredRule, "trigger">) => r.trigger.trim().toLowerCase();
+/** Accepted rules that add something: not suppressed, and not already covered by an uploaded rule for the same wording. */
+const liveAccepted = (stored: StoredRules, suppressions: readonly Suppression[], accepted: readonly StoredRule[]): StoredRule[] => {
+  const off = new Set(suppressions.map((s) => s.ruleId));
+  const have = new Set(stored.rules.map(key));
+  return accepted.filter((a) => !off.has(a.id) && !have.has(key(a)));
+};
+
+/** Rules the engine may run: the uploaded ones and the accepted ones, minus the suppressed. */
+export const activeRules = (stored: StoredRules | null, suppressions: readonly Suppression[], accepted: readonly StoredRule[] = []): StoredRule[] => {
   if (!stored) return [];
   const off = new Set(suppressions.map((s) => s.ruleId));
-  return stored.rules.filter((r) => !off.has(r.id));
+  return [...stored.rules.filter((r) => !off.has(r.id)), ...liveAccepted(stored, suppressions, accepted)];
 };
 
 /** What a stored AI result needs to be judged by a replacement. Structural, so this file does not depend on aiState. */
@@ -121,8 +152,8 @@ export function replaceImpact(prev: StoredRules | null, next: StoredRules, ai: r
  * The version suggestions are stamped with. It is the guideline version, plus a short mark of which rules are suppressed:
  * suppressing or restoring a rule changes what the engine says, so earlier results must read as outdated.
  */
-export function effectiveVersion(stored: StoredRules, suppressions: readonly Suppression[]): string {
-  const live = new Set(stored.rules.map((r) => r.id));
-  const ids = suppressions.map((s) => s.ruleId).filter((id) => live.has(id)).sort();
+export function effectiveVersion(stored: StoredRules, suppressions: readonly Suppression[], accepted: readonly StoredRule[] = []): string {
+  const live = new Set([...stored.rules.map((r) => r.id), ...accepted.map((r) => r.id)]);
+  const ids = [...suppressions.map((s) => s.ruleId).filter((id) => live.has(id)), ...liveAccepted(stored, suppressions, accepted).map((r) => `+${r.id}${r.replacement ?? ""}`)].sort(); // an accepted rule changes what the engine says
   return ids.length === 0 ? stored.guidelineVersion : `${stored.guidelineVersion}~${hash64(ids.join("|")).slice(0, 6)}`;
 }

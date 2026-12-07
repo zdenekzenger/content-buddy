@@ -566,3 +566,7 @@ input.switch:disabled { opacity: .5; cursor: default; }
   .set-nav-btn.on { border-bottom-color: var(--control-dark); }
   .set-foot { grid-column: 1; }
 }
+.rules-props { list-style: none; display: flex; flex-direction: column; gap: 10px; margin: 8px 0; padding: 0; }
+.rules-prop { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.rules-prop-text { font-size: 12px; overflow-wrap: anywhere; }
+.rules-prop-rule { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }

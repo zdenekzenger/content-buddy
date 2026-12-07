@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.22.0 — Rules proposed from text, accepted by you (layer 2)
+
+- Sentences in the guidelines that name the wording ("Use “Tap” instead of “Click”", "Capitalize “X”", "Don’t use “login”") are offered as proposed rules in Settings → Guidelines & AI → "Rules proposed from text". Nothing runs until you press **Accept rule**. If a sentence says what to avoid but not what to write instead, you type the replacement. **Ignore** hides a proposal; **Reconsider** and **Undo** bring it back.
+- Accepted rules run next to the uploaded ones (medium confidence), appear in "Rule used", can be suppressed like any rule, and change the suggestion version so earlier results read as outdated. They are stored separately from the uploaded rules (`g:pend`, `g:ign`, `g:acc`), so uploading updated guidelines keeps your decisions. Wording that an uploaded rule now covers is dropped; an uploaded rule wins over an accepted one for the same wording.
+- Limits: 60 waiting, 60 ignored, 200 accepted. Accepted rules apply only while a rule set is loaded.
+- On your 26 real files only a handful of the 36 prose candidates qualify, so expect a short list.
+- Verified: build, typecheck, tests (sandbox storage and the engine merge included) and the Settings layout in the browser harness with fake data; not in Figma.
+
 ## 0.21.1 — More guideline layouts recognised (layer 1)
 
 - The parser now also reads ✅/❌ cell tables (unit abbreviations), "What | Official name" tables (deprecated names only) and `base/-ing` suffix forms. On the 26 real files: 40 → 53 rules, structured coverage 4.3% → 5.5%.
