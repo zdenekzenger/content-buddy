@@ -8,6 +8,7 @@ import { sanitizeEndpoint, sanitizeSource } from "../shared/aiConfig.ts";
 import { AI_MARKER, AI_MARKER_LABEL, kindLabel } from "../shared/markers.ts";
 import { initHealth } from "./health.ts";
 import { initIo } from "./io.ts";
+import { componentLabel } from "../shared/identity.ts";
 import { clampSplit, SPLIT } from "../shared/layout.ts";
 import { BUCKET_LABEL, BUCKETS, bucketCounts, counts, DISPLAY_LABEL, displayState, itemVisible, matchesQuery, type Bucket, type Filter } from "../shared/derive.ts";
 import { APPLICATION_LABEL, getApplicationState, getIssueState, ISSUE_LABEL, REVIEW_LABEL } from "../shared/status.ts";
@@ -1157,7 +1158,8 @@ function refreshDerived() {
   if (f.boundToVariable) rows.push({ block: true, text: "Variable-bound text — review binding" });
   if (f.mixedFonts) rows.push({ block: false, text: "Mixed styles — review formatting" });
   if (f.hidden) rows.push({ block: false, text: "Hidden layer" });
-  if (f.insideInstance) rows.push({ block: false, text: "Inside a component instance" });
+  if (f.insideInstance) rows.push({ block: false, text: d.record?.component ? `Inside a component instance of ${componentLabel(d.record.component)}${d.record.component.remote ? " (library)" : ""}` : "Inside a component instance" });
+  if (d.duplicateStamp) rows.push({ block: false, text: "This layer looks copied: another layer shares its review record. Open File health to keep or split the link" });
   if (p !== "" && p !== from) {
     const delta = p.length - from.length;
     rows.push({ block: false, text: `Length: ${from.length} → ${p.length} characters (${delta > 0 ? "+" : delta < 0 ? "−" : "±"}${Math.abs(delta)})` });

@@ -1,4 +1,5 @@
 import { SCHEMA_VERSION } from "./config.ts";
+import { parseComponentRef } from "./identity.ts";
 import { recordRev } from "./importPlan.ts";
 import type { ReviewStatus } from "./status.ts";
 import type { ConflictAction, DiscoveredText, RecordPatch, ReviewRecord, SyncState } from "./types.ts";
@@ -111,6 +112,8 @@ export function parseRecord(json: string): ReviewRecord | null {
     ...(isObj(o.proposalSource) && (o.proposalSource.kind === "ai" || o.proposalSource.kind === "rule") && str(o.proposalSource.acceptedBy) && str(o.proposalSource.at) ? { proposalSource: { kind: o.proposalSource.kind as "ai" | "rule", acceptedBy: o.proposalSource.acceptedBy, at: o.proposalSource.at, guidelineVersion: str(o.proposalSource.guidelineVersion) ? o.proposalSource.guidelineVersion : null } } : {}),
     ...(Array.isArray(o.revHistory) ? { revHistory: o.revHistory.filter((h): h is { rev: string; proposedCopy: string; status: string; notes: string } => !!h && str(h.rev) && str(h.proposedCopy) && str(h.status) && str(h.notes)) } : {}),
     ...(str(o.importBatchId) ? { importBatchId: o.importBatchId, importedAt: str(o.importedAt) ? o.importedAt : null, importRow: typeof o.importRow === "number" ? o.importRow : null } : {}),
+    ...(parseComponentRef(o.component) ? { component: parseComponentRef(o.component)! } : {}),
+    ...(str(o.lastSeenAt) ? { lastSeenAt: o.lastSeenAt } : {}),
     syncState: o.syncState as SyncState,
     notes: str(o.notes) ? o.notes : "",
     reviewer: str(o.reviewer) ? o.reviewer : "",

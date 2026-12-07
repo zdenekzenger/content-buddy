@@ -4,7 +4,7 @@ import { userSelectionNodes } from "./selection.ts";
 import type { DiscoveredText } from "../shared/types.ts";
 import { describeNode } from "./describe.ts";
 import { isOwnedNode } from "./markers.ts";
-import { reloadLedger } from "./store.ts";
+import { readStamp, reloadLedger } from "./store.ts";
 import { post, tick } from "./util.ts";
 
 type Candidate = { node: TextNode; rootId: string };
@@ -70,6 +70,9 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
   let truncated = false;
   let cancelled = false;
   let i = 0;
+  // A record id stamped on two layers in this scan means one was copied. Counted up front so every chunk carries the flag.
+  const stampCount = new Map<string, number>();
+  for (const { node } of candidates) { try { const rid = readStamp(node); if (rid) stampCount.set(rid, (stampCount.get(rid) ?? 0) + 1); } catch { /* per-node isolation */ } }
 
   for (const { node, rootId } of candidates) {
     if (cancelRequested) { cancelled = true; break; }
@@ -78,7 +81,11 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
       const { item, insideInstance } = describeNode(node, rootId, ledger);
       if (insideInstance && !includeInstanceText) { instanceTextExcluded++; }
       else if (delivered + batch.length >= SCAN.maxItems) { truncated = true; break; } // a safety ceiling, always reported
-      else batch.push(item);
+      else {
+        const rid = readStamp(node);
+        if (rid && (stampCount.get(rid) ?? 0) > 1) item.duplicateStamp = true;
+        batch.push(item);
+      }
     } catch (e) {
       skipped++;
       console.warn("[ContentBuddy] skipped node", node.id, e);

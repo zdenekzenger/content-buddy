@@ -159,10 +159,10 @@ Persisted per user (clientStorage): last item, scope, plus settings for auto-sca
 - Start-from-original selects the whole text, so the first keystroke replaces it; press → or ← to edit in place.
 
 - Not yet run inside Figma (see MANUAL-TESTS.md); write behaviour for view-only users is unverified: a failed save shows a plain "may not have edit access" message.
-- No CSV, markers, missing-layer detection or relink yet. Apply/Revert are untested in real Figma, including font loading for fonts missing from your machine.
+- Apply/Revert are untested in real Figma, including font loading for fonts missing from your machine.
 - Mixed-style flatten assumes Figma gives the new text the first run's style; verify visually. Records whose layer is outside the current scan scope are not checked.
 - Conflict detection runs only for layers inside the scanned scope.
-- Duplicate-stamp detection (copied frames) is not implemented yet.
+- Duplicate stamps (copied frames) are detected in File health (§9) and, since 0.23.0, flagged during a scan.
 - Per-entry plugin-data size limit not verified; very long copy/notes are untested.
 
 ### Phase 1 limitations still true

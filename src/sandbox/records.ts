@@ -3,6 +3,7 @@ import { SCAN } from "../shared/config.ts";
 import { MAX_NOTES, MAX_PROPOSED } from "../shared/importPlan.ts";
 import { applyPatch, createRecord, newRecordId, resolveConflict } from "../shared/ledger.ts";
 import { describeNode, findRecord } from "./describe.ts";
+import { resolveComponentRef } from "./identity.ts";
 import { loadLedger, readLastImport, saveRecord, writeLastImport } from "./store.ts";
 import { loadSettings } from "./settings.ts";
 import { post, tick } from "./util.ts";
@@ -16,14 +17,18 @@ async function getText(nodeId: string): Promise<TextNode | null> {
 async function writePatch(nodeId: string, patch: RecordPatch, reviewerName: string, imp?: { id: string; at: string; line?: number }): Promise<DiscoveredText | null> {
   const node = await getText(nodeId);
   if (!node) return null;
-  // From here to the write everything is synchronous, so concurrent saves cannot interleave.
+  const component = await resolveComponentRef(node); // the only await after the node check; the rest is synchronous so saves cannot interleave
+  if (node.removed) return null;
   const ledger = loadLedger();
   const now = new Date().toISOString();
   const existing = findRecord(node, ledger);
+  const here = describeNode(node, figma.currentPage.id, ledger).item;
+  // Where the layer is now, so the record never describes a place it left (rename, move, new parent).
+  const where = { pageName: here.pageName, parentName: here.parentName, nodeName: here.nodeName, locationPath: here.locationPath, lastSeenAt: now };
   const base = existing
-    ? { ...existing, nodeId: node.id }
-    : createRecord(describeNode(node, figma.currentPage.id, ledger).item, { id: newRecordId(), now, reviewer: reviewerName });
-  const next = applyPatch(base, patch, now, reviewerName);
+    ? { ...existing, nodeId: node.id, ...where }
+    : { ...createRecord(here, { id: newRecordId(), now, reviewer: reviewerName }), lastSeenAt: now };
+  const next = applyPatch(component ? { ...base, component } : base, patch, now, reviewerName);
   // Import provenance lives beside the review status, never inside it.
   saveRecord(imp ? { ...next, importBatchId: imp.id, importedAt: imp.at, importRow: imp.line ?? null } : next, node);
   return describeNode(node, figma.currentPage.id, loadLedger()).item;

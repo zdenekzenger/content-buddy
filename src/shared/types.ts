@@ -1,6 +1,7 @@
 // Data model. See SPEC.md §3.
 
 import type { MockMode } from "./mockService.ts";
+import type { ComponentRef } from "./identity.ts";
 import type { ReviewStatus, StatusFilter } from "./status.ts";
 export type { ReviewStatus } from "./status.ts";
 
@@ -45,6 +46,10 @@ export interface ReviewRecord {
   importedAt?: string | null;
   /** 1-based CSV line the change came from. */
   importRow?: number | null;
+  /** The component instance the text sits in and its main component, captured when the record is written (SPEC.md §24). */
+  component?: ComponentRef;
+  /** Last time the plugin saw the layer where `locationPath` says (refreshed on every record write). */
+  lastSeenAt?: string;
   syncState: SyncState;
   notes: string;
   reviewer: string;
@@ -77,6 +82,8 @@ export interface DiscoveredText {
   flags: TextFlags;
   /** Present when a ledger record is linked to this node (syncState already recomputed). */
   record?: ReviewRecord;
+  /** Another layer in the scan carries the same record stamp: this layer was probably copied. Only set during a scan. */
+  duplicateStamp?: boolean;
 }
 
 export interface TextFlags {

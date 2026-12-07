@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.23.0 — Component identity and fresher records (R1)
+
+- A review record now remembers the component instance its text sits in: the main component (id, key, name, variant set, library or local) and the text layer's id inside it. It is read when the record is written, never during a scan, and a failure to read it never blocks a save.
+- Every record write also refreshes where the layer is (page, parent, layer name, path) and when it was last seen, so a record no longer describes a place the layer left.
+- A scan flags layers whose review record is shared with another layer in the scan (a copied frame). The detail panel says so and points to File health; the flag is not stored.
+- The detail panel names the component for text inside an instance ("Inside a component instance of Primary Button › Desktop") once the record has been saved.
+- Records saved by earlier versions load unchanged. SPEC.md and package.json now agree with the code (stale "not implemented" lines and version).
+- Not verified in Figma: the instance sublayer id format and `getMainComponentAsync` on detached or library components are assumptions the R0 spike was built to confirm (results not yet received). Verified: build, 264 tests.
+
 ## 0.22.1 — Help page redesign
 
 - Help follows the new layout: About and a Canvas legend (name in bold, meaning under it, "Indicator settings" link) on the left; keyboard shortcuts in grouped cards on the right, with a note that proposals save automatically and applying always needs an explicit action. Stacks into one column in narrow windows.

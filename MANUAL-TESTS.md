@@ -155,3 +155,6 @@ Not automated: the Plugin API cannot run headless. Report results per row.
 147. Upload guidelines containing a sentence like Use "Tap" instead of "Click": Settings → Guidelines & AI → Rules proposed from text lists it. Nothing is suggested from it until Accept rule.
 148. Accept a proposal that needs wording: with the box empty an error appears; after typing a replacement the rule is listed under Accepted, and Check suggests it with "Rule used".
 149. Upload updated guidelines: accepted and ignored proposals stay as they were; Undo and Reconsider move them back to waiting.
+150. Save a proposal on text inside a component instance, then reopen it: the detail panel says "Inside a component instance of <component>" (variants show "Set › Variant"). Text outside instances shows no component line.
+151. Copy a frame that holds a reviewed layer, scan the page: both layers show "looks copied" in the detail panel; File health lists the group. Detach an instance, save a proposal on its text: no error, no component line.
+152. Rename or move a reviewed layer, then edit its proposal: reopening shows the new name and path.
