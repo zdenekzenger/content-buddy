@@ -6,7 +6,9 @@ import { tidy } from "./hash.ts";
 
 export type UnitKind = "table-row" | "list-item" | "paragraph" | "rule-block";
 
-export interface Table { index: number; section: string[]; line: number; header: string[]; rows: { line: number; cells: string[] }[] }
+export interface Table { index: number; section: string[]; line: number; header: string[]; rows: { line: number; cells: string[]; marks: Mark[] }[] }
+/** A ✅ or ❌ at the start of a cell says which wording is right and which is wrong. */
+export type Mark = "good" | "bad" | "";
 export interface Heading { title: string; level: number; line: number; path: string[] }
 export interface Unit {
   file: string;
@@ -20,6 +22,7 @@ export interface Unit {
   /** Table units: which table and its cells. */
   table?: number;
   cells?: string[];
+  marks?: Mark[];
   /** Rule blocks: raw lines inside the fence. */
   block?: string[];
 }
@@ -31,7 +34,8 @@ export function plain(s: string): string {
 
 const SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
 
-function splitRow(line: string): string[] {
+function splitRow(line: string): string[] { return splitRowFull(line).cells; }
+function splitRowFull(line: string): { cells: string[]; marks: Mark[] } {
   let s = line.trim();
   if (s.startsWith("|")) s = s.slice(1);
   if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
@@ -43,7 +47,8 @@ function splitRow(line: string): string[] {
     cur += s[i];
   }
   cells.push(cur);
-  return cells.map((c) => plain(c).replace(/^[✅❌✔✖✓✗]\uFE0F?\s*/u, ""));
+  const marks = cells.map((c): Mark => { const t = plain(c); return /^[✅✔✓]/u.test(t) ? "good" : /^[❌✖✗]/u.test(t) ? "bad" : ""; });
+  return { cells: cells.map((c) => plain(c).replace(/^[✅❌✔✖✓✗]\uFE0F?\s*/u, "")), marks };
 }
 
 /** Removes HTML comments (also multi-line) but keeps line numbering. Comments never count as guidance and never change a version. */
@@ -109,9 +114,9 @@ export function splitUnits(file: string, markdown: string): Split {
       const t: Table = { index: tables.length, section: [...stack].filter(Boolean), line: n, header: splitRow(line), rows: [] };
       let j = i + 2;
       while (j < lines.length && lines[j]!.trim() !== "" && lines[j]!.includes("|")) {
-        const cells = splitRow(lines[j]!);
-        t.rows.push({ line: j + 1, cells });
-        units.push({ file, section: t.section, line: j + 1, endLine: j + 1, kind: "table-row", text: cells.join(" | "), table: t.index, cells });
+        const { cells, marks } = splitRowFull(lines[j]!);
+        t.rows.push({ line: j + 1, cells, marks });
+        units.push({ file, section: t.section, line: j + 1, endLine: j + 1, kind: "table-row", text: cells.join(" | "), table: t.index, cells, marks });
         j++;
       }
       tables.push(t);

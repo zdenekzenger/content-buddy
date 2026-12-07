@@ -176,3 +176,12 @@ test("synthetic fixture set analyzes end to end", () => {
   assert.ok(a.rules.length > 10);
   for (const k of ["duplicate", "conflict", "self-trigger", "broad", "id-fragile"]) assert.ok(a.findings.some((f) => f.kind === k), k);
 });
+
+test("layer 1: ✅/❌ cell tables, deprecated product names and suffix forms become rules", () => {
+  const a = run(`# G\n\n## U\n\n| Unit | Abbreviation | |\n| --- | --- | --- |\n| Millisecond | ✅ ms | ❌ Millisec, MS |\n| Second | ✅ s | ❌ sec |\n| Day | ✅ d | |\n\n## P\n\n| **What** | **Official name** |\n| --- | --- |\n| Acme (deprecated) | Globex |\n| Acme AI (deprecated) | Globex AI (TBD) |\n| Globex | Globex |\n\n## W\n\n| Don't use | Use |\n|---|---|\n| on board/ing | onboard/-ing |\n`);
+  const pairs = a.rules.map((r) => `${r.trigger}>${r.replacement}`).sort();
+  assert.deepEqual(pairs, ["Acme>Globex", "MS>ms", "Millisec>ms", "on board>onboard", "on boarding>onboarding", "sec>s"]);
+  assert.ok(a.rules.find((r) => r.trigger === "MS")!.caseSensitive);
+  assert.equal(a.units.filter((u) => u.cls === "invalid").length, 1); // the “to be decided” name
+  assert.equal(a.metrics.referenceRows, 2); // the Day row (✅ only) and the plain product name
+});
