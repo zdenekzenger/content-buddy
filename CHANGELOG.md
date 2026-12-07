@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.1 — More guideline layouts recognised (layer 1)
+
+- The parser now also reads ✅/❌ cell tables (unit abbreviations), "What | Official name" tables (deprecated names only) and `base/-ing` suffix forms. On the 26 real files: 40 → 53 rules, structured coverage 4.3% → 5.5%.
+- Re-uploading the same files changes the guideline version, so the usual replace confirmation appears if suggestions exist. Findings now include one conflict (`m` → `min` vs `mo`, both left out) and a few warnings about very short triggers.
+- Not built: accepting rules proposed from prose (layer 2). On the real files only about one of 36 prose candidates names a concrete replacement.
+- Verified: build, typecheck, tests and the CLI against the real files; not in Figma.
+
 ## 0.21.0 — Settings redesign
 
 - Settings has a side navigation: General, Guidelines & AI, Backups, Advanced. Options are grouped in cards, checkboxes became On/Off switches, and a footer shows "Unsaved changes" with Cancel and Save settings.

@@ -30,6 +30,11 @@ A recognized table with unreadable rows (empty cells, replacement identical to t
 - A row is **Invalid** (write a `cb-rule` block instead) when a cell has a parenthesized qualifier (`license (noun)`), stands for several forms (`onboard/-ing`), looks like an example rather than a pattern (contains digits), or lists several replacements.
 - Not counted as guidance: table-of-contents links, the `> **Source:** …` banner, rows of `Term | Category` lookup lists, and `✅`/`❌` example lines (good/bad copy). They are reported as *reference rows*; the examples are useful later as test data.
 
+### Added in 0.21.1 (more layouts, still no AI)
+- **✅/❌ cell tables** (a row with one `✅ right` cell and `❌ wrong, wrong` cells, e.g. unit abbreviations): one **replace** rule per wrong form, medium confidence and **case-sensitive** (`MS` and `ms` differ). A row with only a ✅ cell is a reference example.
+- **`What | Official name` tables:** only rows whose first cell says `(deprecated)` become a medium **replace** rule (old name → official name). Plain name rows are reference data. A name still marked `TBD` is Invalid.
+- **Suffix forms:** `base/ing` and `base/-ing` (also `ed`, `es`, `s`, `er`, `ers`, `ly`) stand for the base and the base with that ending. When the same endings appear on both sides the forms are paired in order (`on board/ing | onboard/-ing` gives `on board → onboard` and `on boarding → onboarding`).
+
 ## Classification
 Every unit is exactly one of: **Recognized** (valid rule), **Conversion candidate** (prose that looks mechanically
 checkable, with a suggested table or block), **Needs judgment** (tone, clarity, intent…), **Invalid** (attempted rule that
