@@ -84,6 +84,8 @@ export interface DiscoveredText {
   record?: ReviewRecord;
   /** Another layer in the scan carries the same record stamp: this layer was probably copied. Only set during a scan. */
   duplicateStamp?: boolean;
+  /** Set by live sync: the layer was deleted in Figma after it was listed. The item stays so its review is not lost silently. */
+  removed?: boolean;
 }
 
 export interface TextFlags {

@@ -45,7 +45,9 @@ Conflict example: baseline "Submit request", proposed "Send request", design now
 | `CONTEXT` | sandbox → UI | editorType, readOnly, version, selectionCount | Initial state |
 | `SELECTION_CHANGED` | sandbox → UI | selectionCount | Enable/disable Scan |
 | `SCAN_PROGRESS` | sandbox → UI | done, total | Progress text |
-| `SCAN_COMPLETE` | sandbox → UI | items, skipped, truncated, instanceTextExcluded, … | Render list |
+| `SCAN_COMPLETE` | sandbox → UI | items, skipped, truncated, instanceTextExcluded, fellBack?, … | Render list |
+| `SCAN_SCOPE` | sandbox → UI | scope, label, fellBack | Show what the running scan looks at (sent again when Auto falls back to the page) |
+| `SYNC_UPDATE` | sandbox → UI | changed, added, removed, overflow | Refresh listed layers changed in Figma, add new ones in scope, mark deleted ones (§25) |
 | `CANCEL_SCAN` | UI → sandbox | — | Stop the running scan at the next yield |
 | `SAVE_RECORD` | UI → sandbox | nodeId, patch (proposedCopy, status, notes) | Create/update record, stamp node |
 | `RESOLVE_CONFLICT` | UI → sandbox | nodeId, action | Keep proposal / keep design / dismiss |
@@ -260,7 +262,7 @@ Persistence feedback: a review's "Last saved" is `max(record.updatedAt)` over it
 Rejected: UI-side overlay (cannot align to canvas, no events); per-zoom `exportAsync` bitmaps (heavy); continuous polling of the document (only the viewport number is polled).
 
 ### Interaction specification
-- **Individual marker**: ellipse left of the text layer's top-left corner, colour by kind (blue in review, green approved, purple applied, orange attention); the layer name carries the status. Click → `MARKER_SELECTED` → `openFromCanvas`: leaves any tab for Review, clears search/screen filters that hide the item, expands its group, selects it, saves a pending draft first. Not in the current list → page scan, then focus (`pendingFocus`).
+- **Individual marker**: ellipse left of the text layer's top-left corner, colour by kind (blue in review, green approved, purple applied, orange attention); the layer name carries the status. Click → `MARKER_SELECTED` → `openFromCanvas`: leaves any tab for Review, expands its group, selects it, saves a pending draft first. An item the filters would hide (search, screen, status, Skip approved) is shown anyway while it stays selected (`revealedId`); no filter is changed (0.24.0). Not in the current list → only that layer is loaded (`LOAD_NODES`, `pendingOpen`), never a page scan.
 - **Cluster**: frame with the member count (grey when kinds are mixed), tagged `mkc` = sorted member record ids. Click → `CLUSTER_SELECTED {members}` → popup list; choosing one does the marker flow and selects the text layer without zooming; "Zoom to group" sends `ZOOM_TO_NODES`.
 - **Zoom**: `zoomLevel(zoom)` = round(log₁.₃₅ zoom); layout is recomputed when it changes and is stable for one 250 ms tick. Unchanged layouts (same signature) are skipped; nodes are updated in place, never recreated unnecessarily.
 - **Plugin → canvas**: selecting an item emphasises its marker (larger, pulled out of its cluster, via `pinned`) and selects the text layer; zoom changes only if "Follow selection" is on.
@@ -379,3 +381,14 @@ C3: `guidanceSource: "both"` is only in effect when a rule set is stored (`ai.is
 
 `Settings.guidanceSource` may be `both` (the Settings option and its wording arrive in C3). One Analyze does `runCombined` (`src/shared/aiCombined.ts`): the rules provider answers every representative item (identical copy + context share one answer) in one local pass; items without a rule suggestion go to the service in the normal batches (25, concurrency 2, 30 s, cancel). Rule results are reported before the service is called, so a failing, slow or cancelled service never costs a rule result. Items where rules conflict give no rule suggestion and are therefore sent to the service. A still-valid service answer (`serviceCache`: same copy + context + service version, not failed, not a rule result) is reused instead of asked again (`cached`). One `AiEntry` per item with `source` `"rules"` or absent (service); a new result replaces the stored one unless its decision is `used` (`canReplace`). Rule runs do not move `AiMeta.guidelineVersion` (see §22).
 
+
+## 25. Scan scope and live sync (0.24.0)
+
+**Auto scope.** Auto scans the user's selection when it holds something to list, otherwise the current page: nothing selected, or a selection with no text layers (or only instance text while "Include instance text" is off), falls back to the page. The sandbox posts `SCAN_SCOPE` before reading (and again on a fallback); `SCAN_COMPLETE.fellBack` makes the UI say so. **Selection** stays strict: nothing selected is refused with a message, and a selection with no text is an empty result, never a page scan.
+
+**Live sync** (`src/sandbox/sync.ts`, `src/shared/sync.ts`). After a scan the plugin follows the scanned page with `page.on("nodechange")` (not `figma.on("documentchange")`, which needs every page loaded under `dynamic-page`). Changes are debounced (300 ms) and folded: only text edits (characters, name, visible, locked, font, parent), new nodes and deletions matter; moving or resizing is ignored. Then, with no document scan:
+- a listed text layer that changed is described again and posted as `changed` (a changed layer under a proposal shows as a conflict, because the item is described like a scan describes it; no record is written);
+- new nodes (a pasted frame included) are searched for text layers; those inside the scanned scope (page, or the selected roots) join the list as `added`;
+- a deleted text layer, or a deleted container, is checked against the listed ids and posted as `removed`; the UI keeps the item, tagged "Deleted", so its review is not lost silently (File health can relink it);
+- instance text follows the "Include instance text" setting; our own markers are ignored; events during a scan are dropped (the scan reads the result).
+Limits: at most 200 layers read and 3,000 listed layers checked per flush; beyond that `overflow` asks the user to scan again. Renaming or moving a parent frame does not refresh the location of its text (next scan does). Changing page drops the sync scope until the next scan. Sync only reads and posts, so it cannot loop with Apply or the markers.

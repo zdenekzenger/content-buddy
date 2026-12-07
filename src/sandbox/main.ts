@@ -11,6 +11,7 @@ import { initSelection, markPluginSelection, onSelectionChanged, selectedTextIds
 import { loadNodes } from "./canvasSelect.ts";
 import { cleanupMarkers, emphasizeMarker, markerSelection, resnapMarkers, selectionHasOwned, setMarkerConfig, startViewportWatch, syncMarkers } from "./markers.ts";
 import { loadSettings, loadUiState, saveSettings, saveUiState } from "./settings.ts";
+import { bindSync, resetSyncScope } from "./sync.ts";
 import { post, withTimeout } from "./util.ts";
 import { revealNode, setPluginSize } from "./viewport.ts";
 
@@ -52,7 +53,10 @@ Promise.all([loadSettings(), loadUiState()]).then(([settings, state]) => {
   startViewportWatch();
   sendHistory();
 });
+bindSync();
 figma.on("currentpagechange", () => {
+  resetSyncScope(); // the list belongs to the page it was scanned on
+  bindSync();
   sendHistory();
   initSelection();
   post({ type: "SELECTION_CHANGED", ...selectionSummary() });

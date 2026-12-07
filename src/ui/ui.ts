@@ -385,6 +385,8 @@ function endScan() {
 
 /** Results arrive in chunks while a scan runs; they become the list when SCAN_COMPLETE confirms the count. */
 let scanBuffer: DiscoveredText[] = [];
+/** What the running scan resolved its scope to ("the current page “X”", "“Frame”"); shown while it runs. */
+let scanLabel = "";
 
 /** The stall guard restarts on every sign of life, so a big page that keeps reporting progress is never cut off. */
 function armScanTimer() {
@@ -398,6 +400,7 @@ function armScanTimer() {
 function startScan(historyPage?: string) {
   scanning = true;
   scanBuffer = [];
+  scanLabel = "";
   refreshControls();
   centerState("Scanning…", { spinner: true, action: ["Cancel", () => send({ type: "CANCEL_SCAN" })] });
   armScanTimer();
@@ -421,6 +424,7 @@ function fillRow(btn: HTMLElement, d: DiscoveredText) {
   const st = displayState(d);
   const top = el("span", "top");
   top.append(el("span", "ctext", d.text === "" ? "(empty)" : d.text.replace(/\s*\n\s*/g, " ↵ ")));
+  if (d.removed) { const t = el("span", "ai-tag warn", "Deleted"); t.title = "This layer was deleted in Figma. Its review is kept; File health can relink it."; top.append(t); }
   const av = ai.isAnalyzing(d.nodeId) ? "analyzing" : ai.view(d);
   const byRule = ai.isRuleEntry(d.nodeId);
   if (av === "suggestion") { const t = el("span", "ai-tag", byRule ? "✦ Rule" : "✦ AI"); t.title = byRule ? "Has a suggestion from a guideline rule" : "Has an AI suggestion"; top.append(t); }
@@ -519,17 +523,18 @@ function setFilter(f: Filter) {
 /* ───────────── canvas → plugin ───────────── */
 
 let pendingFocus: string | null = null;
+/** A canvas indicator whose layer is not listed yet: its layer was requested and opens when it arrives. */
+let pendingOpen: string | null = null;
 
 /** A marker was clicked on the canvas: open the Review workspace on that record, whatever the plugin was showing. */
 function openFromCanvas(nodeId: string) {
   flushSave(); // never lose an unsaved draft
   if (view !== "list") show("list");
   if (!items.some((d) => d.nodeId === nodeId)) {
-    // Not in the current list (nothing scanned yet, or another page/scope): load this page, then focus it.
+    // Not in the current list (nothing scanned yet, or outside the scanned scope): load just this layer, never the whole page.
     if (scanning) return;
-    pendingFocus = nodeId;
-    setScope("page");
-    startScan();
+    pendingOpen = nodeId;
+    send({ type: "LOAD_NODES", nodeIds: [nodeId] });
     return;
   }
   focusItem(nodeId, "list");
@@ -538,10 +543,10 @@ function openFromCanvas(nodeId: string) {
 /** Make an item that is in the list the selected one: leave the overview, undo filters that hide it, open it in the editor. */
 function focusItem(nodeId: string, focus: FocusTarget) {
   if (document.getElementById("start-card")) setState(null); // leave the overview
-  if (!visible.some((d) => d.nodeId === nodeId)) { // hidden by search or screen filter
-    query = ""; $<HTMLInputElement>("search").value = ""; screenFilter = "all";
+  if (!visible.some((d) => d.nodeId === nodeId)) { // hidden by search, screen or status filter, or Skip approved
+    revealedId = nodeId; // shown on its own account: no filter is changed
     renderList();
-    if (!visible.some((d) => d.nodeId === nodeId)) setFilter("all");
+    toast("Shown although your filters would hide it");
   }
   selectItem(nodeId, { focus, zoom: false });
 }
@@ -580,6 +585,19 @@ function focusCanvas(ids: string[]) {
 }
 
 function canvasItems(loaded: DiscoveredText[], page: string) {
+  if (pendingOpen) {
+    const id = pendingOpen;
+    pendingOpen = null;
+    const it = loaded.find((d) => d.nodeId === id);
+    if (!it) { toast("That layer is no longer on this page"); return; }
+    if (!hasScanned) { hasScanned = true; items = []; $("notes").replaceChildren(); setState(null); }
+    $("rv-title").textContent = page;
+    if (items.some((d) => d.nodeId === id)) replaceItem(it); else items.push(it);
+    renderedEditorId = null;
+    renderList();
+    focusItem(id, "list");
+    return;
+  }
   const ids = pendingCanvas ?? loaded.map((d) => d.nodeId);
   pendingCanvas = null;
   if (loaded.length === 0 && !items.some((d) => ids.includes(d.nodeId))) return;
@@ -760,9 +778,15 @@ function armMore(token: number) {
   moreObserver.observe(s);
 }
 
+/**
+ * An item opened from the canvas that the filters would hide is shown anyway, for as long as it stays selected. The
+ * person's search, screen and status filters (and Skip approved) are left exactly as they were.
+ */
+let revealedId: string | null = null;
+
 /** The one list rule: search, screen, status filter and Skip approved (the canvas uses the same status rule). */
 const inList = (d: DiscoveredText): boolean =>
-  (!recentOnly || isRecent(d)) && ai.filterMatches(d) && itemVisible(d, filter, settings.skipApproved) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter);
+  d.nodeId === revealedId || ((!recentOnly || isRecent(d)) && ai.filterMatches(d) && itemVisible(d, filter, settings.skipApproved) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter));
 
 function setSkipApproved(on: boolean) {
   const before = visible;
@@ -882,6 +906,7 @@ function selectItem(nodeId: string, opts: { focus?: FocusTarget; zoom?: boolean 
   if (!d) return;
   const same = nodeId === selectedId && renderedEditorId === nodeId;
   flushSave(); // auto-save the item we are leaving
+  if (revealedId !== null && revealedId !== nodeId) revealedId = null; // the filters apply to it again at the next redraw
   selectedId = nodeId;
   if (!same) { // re-selecting the current item must not rebuild the editor under the user's cursor
     revertArmed = false;
@@ -1612,8 +1637,16 @@ function onMessage(m: SandboxToUi) {
         armScanTimer();
         const n = (v: number) => v.toLocaleString();
         // No percentage while the total is unknown (finding); a real one once the layers are being read.
-        const msg = m.phase === "finding" ? `Finding text layers… ${n(m.found ?? 0)} found` : `Reading text layers… ${n(m.done)} of ${n(m.total)}`;
+        const where = scanLabel ? ` in ${scanLabel}` : "";
+        const msg = m.phase === "finding" ? `Finding text layers${where}… ${n(m.found ?? 0)} found` : `Reading text layers${where}… ${n(m.done)} of ${n(m.total)}`;
         centerState(msg, { spinner: true, ...(m.phase === "finding" ? {} : { progress: m.total ? m.done / m.total : 0 }), action: ["Cancel", () => send({ type: "CANCEL_SCAN" })] });
+      }
+      break;
+    case "SCAN_SCOPE":
+      if (scanning) {
+        scanLabel = m.label;
+        armScanTimer();
+        centerState(m.fellBack ? `Nothing to review in the selection. Scanning ${m.label}…` : `Scanning ${m.label}…`, { spinner: true, action: ["Cancel", () => send({ type: "CANCEL_SCAN" })] });
       }
       break;
     case "SCAN_CHUNK":
@@ -1644,6 +1677,7 @@ function onMessage(m: SandboxToUi) {
       renderedEditorId = null; // items were replaced: force the editor to rebuild
       const notes: HTMLElement[] = [];
       if (received !== m.total) notes.push(banner("error", `Only ${received.toLocaleString()} of ${m.total.toLocaleString()} text layers arrived. Scan again before exporting.`));
+      if (m.fellBack) notes.push(banner("info", "Nothing to review in the selection, so the current page was scanned. Choose Selection to limit a scan to what you select."));
       if (m.truncated) notes.push(banner("warn", `Stopped at the safety limit of ${m.total.toLocaleString()} listed layers; this scope has more (${m.candidates.toLocaleString()} found). Narrow the selection to review the rest.`));
       if (m.cancelled) notes.push(banner("warn", `Scan cancelled: showing the ${m.total.toLocaleString()} layers read so far (${m.candidates.toLocaleString()} found). Scan again to list everything.`));
       if (m.skipped) notes.push(banner("warn", `${m.skipped} layer${m.skipped === 1 ? "" : "s"} could not be read and ${m.skipped === 1 ? "was" : "were"} skipped.`));
@@ -1757,6 +1791,31 @@ function onMessage(m: SandboxToUi) {
           showSingleResult(m.mode, r);
         }
       }
+      break;
+    }
+    case "SYNC_UPDATE": {
+      if (!hasScanned || scanning) break;
+      const before = visible;
+      let n = 0, moved = false;
+      for (const it of m.changed) {
+        const old = items.find((d) => d.nodeId === it.nodeId);
+        if (!old || JSON.stringify({ ...old, removed: undefined }) === JSON.stringify(it)) continue; // nothing new (our own save echoing back)
+        const wasListed = visible.some((d) => d.nodeId === it.nodeId);
+        replaceItem(it);
+        n++;
+        if (wasListed !== inList(it)) moved = true; // e.g. an approved item whose layer changed now needs attention
+        if (it.nodeId === selectedId && view === "list") { renderConflict(it); syncStatusSelect(it); refreshDerived(); }
+      }
+      for (const id of m.removed) { const d = items.find((x) => x.nodeId === id); if (d && !d.removed) { replaceItem({ ...d, removed: true }); n++; } }
+      const fresh = m.added.filter((it) => !items.some((d) => d.nodeId === it.nodeId));
+      if (fresh.length > 0) { items.push(...fresh); }
+      if (fresh.length > 0 || m.removed.length > 0 || n > 0) {
+        if (moved || fresh.length > 0) { if (view === "list" && !$("list-wrap").hidden) { renderList(); reconcileSelection(before); } }
+        updateProgress();
+      }
+      if (m.overflow) toast("Many layers changed in Figma. Scan again to refresh the whole list.");
+      else if (fresh.length > 0) toast(`${fresh.length} new text layer${fresh.length === 1 ? "" : "s"} added to the list`);
+      else if (m.removed.length > 0) toast(`${m.removed.length} layer${m.removed.length === 1 ? "" : "s"} deleted in Figma`);
       break;
     }
     case "RECORD_SAVED": {

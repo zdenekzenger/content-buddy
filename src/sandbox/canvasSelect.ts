@@ -3,6 +3,7 @@ import { describeNode } from "./describe.ts";
 import { isOwnedNode } from "./markers.ts";
 import { loadLedger } from "./store.ts";
 import { CANVAS_TEXT_MAX } from "./selection.ts";
+import { watchIds } from "./sync.ts";
 import { post, tick } from "./util.ts";
 
 /**
@@ -24,5 +25,6 @@ export async function loadNodes(nodeIds: string[]): Promise<void> {
     } catch (e) { console.warn("[ContentBuddy] could not load selected layer", id, e); }
     if (++i % 40 === 0) await tick();
   }
+  watchIds(items.map((d) => d.nodeId));
   post({ type: "CANVAS_ITEMS", items, pageName: figma.currentPage.name });
 }

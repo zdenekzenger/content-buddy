@@ -73,7 +73,13 @@ export type SandboxToUi =
       instanceTextExcluded: number;
       rootNames: string[];
       pageName: string;
+      /** Auto found nothing to review in the selection and scanned the current page instead. */
+      fellBack?: boolean;
     }
+  /** Changes made in Figma since the list was built: layers to refresh, new ones in scope, ids that were deleted (SPEC.md §25). */
+  | { type: "SYNC_UPDATE"; changed: DiscoveredText[]; added: DiscoveredText[]; removed: string[]; overflow: boolean }
+  /** The scope a scan resolved to, sent before reading starts (and again when Auto falls back to the page). */
+  | { type: "SCAN_SCOPE"; scope: ScanScope; label: string; fellBack: boolean }
   | { type: "BATCH_PROGRESS"; done: number; total: number }
   | { type: "APPLY_RESULTS"; mode: ApplyMode; results: ApplyResult[] }
   | { type: "RECORD_SAVED"; item: DiscoveredText }

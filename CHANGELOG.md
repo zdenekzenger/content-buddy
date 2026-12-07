@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 — Scan scope, canvas indicators and live sync (S1)
+
+- **Auto scope.** Auto scans your selection when it holds text to review, and falls back to the current page when nothing is selected or the selection has nothing to list (no text, or only instance text that is switched off). The scan screen now says what it is scanning ("Scanning the current page “X”…", "Scanning “Frame”…") and, after a fallback, a note explains it. **Selection** is unchanged and strict: it never widens to the page.
+- **Canvas indicators.** Clicking an indicator opens its item and expands its group as before, but no longer clears your search, screen or status filters or Skip approved: an item they would hide is shown while it stays selected, with a short notice. An item that is not in the list is loaded on its own instead of scanning the whole page.
+- **Live sync.** After a scan, edits made in Figma update the list without scanning again: changed text refreshes in place, new text layers in the scanned scope (including a pasted or duplicated frame) are added, deleted layers are tagged "Deleted" and kept. Changes are debounced, only text edits, new nodes and deletions are processed, nothing is written to your reviews, and a design change under a proposal shows as a conflict as before. Large bursts ask you to scan again.
+- Not verified in Figma: the `nodechange` event on the current page (shape, timing, volume in big files) and detach/replace behaviour. Verified: build, 279 tests, browser harness for the indicator reveal and the sync messages.
+
 ## 0.23.0 — Component identity and fresher records (R1)
 
 - A review record now remembers the component instance its text sits in: the main component (id, key, name, variant set, library or local) and the text layer's id inside it. It is read when the record is written, never during a scan, and a failure to read it never blocks a save.

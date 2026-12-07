@@ -1,10 +1,13 @@
+import { analyzeAncestry, type NodeLike } from "../shared/classify.ts";
 import { SCAN } from "../shared/config.ts";
+import { scopeLabel } from "../shared/scanScope.ts";
 import type { ScanMode, ScanScope } from "../shared/types.ts";
 import { userSelectionNodes } from "./selection.ts";
 import type { DiscoveredText } from "../shared/types.ts";
 import { describeNode } from "./describe.ts";
 import { isOwnedNode } from "./markers.ts";
 import { readStamp, reloadLedger } from "./store.ts";
+import { setSyncPaused, setSyncScope } from "./sync.ts";
 import { post, tick } from "./util.ts";
 
 type Candidate = { node: TextNode; rootId: string };
@@ -46,7 +49,22 @@ async function collect(roots: readonly (SceneNode | PageNode)[]): Promise<Candid
   return out;
 }
 
+/** True when at least one found text layer would be listed (instance text counts only when it is included). */
+function hasRelevant(candidates: readonly Candidate[], includeInstanceText: boolean): boolean {
+  for (const { node, rootId } of candidates) {
+    try {
+      if (includeInstanceText || !analyzeAncestry(node as unknown as NodeLike, rootId).insideInstance) return true;
+    } catch { /* an odd node is not evidence either way */ }
+  }
+  return false;
+}
+
 export async function runScan(mode: ScanMode, includeInstanceText: boolean): Promise<void> {
+  setSyncPaused(true); // changes during a scan are seen by the scan itself
+  try { await scanInner(mode, includeInstanceText); } finally { setSyncPaused(false); }
+}
+
+async function scanInner(mode: ScanMode, includeInstanceText: boolean): Promise<void> {
   cancelRequested = false;
   const started = Date.now();
   const page = figma.currentPage;
@@ -60,8 +78,20 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
     return;
   }
 
-  const candidates = await collect(roots);
+  let scanRoots = roots;
+  let fellBack = false;
+  post({ type: "SCAN_SCOPE", scope, label: scopeLabel(scope, scanRoots.map((r) => r.name), page.name), fellBack });
+  let candidates = await collect(scanRoots);
   if (!candidates) { post({ type: "SCAN_CANCELLED" }); return; }
+  // Auto prefers the selection but never ends on an empty result: a selection with nothing to review falls back to the page.
+  // Selection mode stays strict and reports an empty result as it is.
+  if (mode === "auto" && scope === "selection" && !hasRelevant(candidates, includeInstanceText)) {
+    scanRoots = [page]; fellBack = true;
+    post({ type: "SCAN_SCOPE", scope: "page", label: scopeLabel("page", [], page.name), fellBack });
+    candidates = await collect(scanRoots);
+    if (!candidates) { post({ type: "SCAN_CANCELLED" }); return; }
+  }
+  const finalScope: ScanScope = fellBack ? "page" : scope;
   const ledger = reloadLedger(); // a scan starts from what is stored now (teammates may have edited since)
   let batch: DiscoveredText[] = [];
   let delivered = 0;
@@ -70,6 +100,7 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
   let truncated = false;
   let cancelled = false;
   let i = 0;
+  const listedIds: string[] = [];
   // A record id stamped on two layers in this scan means one was copied. Counted up front so every chunk carries the flag.
   const stampCount = new Map<string, number>();
   for (const { node } of candidates) { try { const rid = readStamp(node); if (rid) stampCount.set(rid, (stampCount.get(rid) ?? 0) + 1); } catch { /* per-node isolation */ } }
@@ -85,6 +116,7 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
         const rid = readStamp(node);
         if (rid && (stampCount.get(rid) ?? 0) > 1) item.duplicateStamp = true;
         batch.push(item);
+        listedIds.push(item.nodeId);
       }
     } catch (e) {
       skipped++;
@@ -101,11 +133,14 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
     }
   }
 
+  setSyncScope({ rootIds: scanRoots.map((r) => r.id), page: finalScope === "page", includeInstanceText }, listedIds); // from here the list is kept current by sync.ts
+
   // Visible in Figma's plugin console: explains an empty result and records timing for large files.
-  console.log(`[ContentBuddy] scan ${scope}: roots=${roots.map((r) => `${r.type}:${r.name}`).join(", ")} candidates=${candidates.length} items=${delivered + batch.length} skipped=${skipped} inInstances=${instanceTextExcluded} cancelled=${cancelled} truncated=${truncated} ms=${Date.now() - started}`);
+  console.log(`[ContentBuddy] scan ${finalScope}${fellBack ? " (fell back from selection)" : ""}: roots=${scanRoots.map((r) => `${r.type}:${r.name}`).join(", ")} candidates=${candidates.length} items=${delivered + batch.length} skipped=${skipped} inInstances=${instanceTextExcluded} cancelled=${cancelled} truncated=${truncated} ms=${Date.now() - started}`);
   post({
     type: "SCAN_COMPLETE",
-    scope,
+    scope: finalScope,
+    ...(fellBack ? { fellBack } : {}),
     items: batch, // the tail; earlier items arrived as SCAN_CHUNK messages
     total: delivered + batch.length,
     candidates: candidates.length,
@@ -113,7 +148,7 @@ export async function runScan(mode: ScanMode, includeInstanceText: boolean): Pro
     skipped,
     truncated,
     instanceTextExcluded,
-    rootNames: scope === "selection" ? roots.map((r) => r.name) : [page.name],
+    rootNames: finalScope === "selection" ? scanRoots.map((r) => r.name) : [page.name],
     pageName: page.name,
   });
 }
