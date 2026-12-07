@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1 — Help page redesign
+
+- Help follows the new layout: About and a Canvas legend (name in bold, meaning under it, "Indicator settings" link) on the left; keyboard shortcuts in grouped cards on the right, with a note that proposals save automatically and applying always needs an explicit action. Stacks into one column in narrow windows.
+- The shortcuts listed are unchanged and match the key handler; the wording follows the wireframe ("Save and return to list").
+- Verified: build, tests and the browser harness at 1040×720; not in Figma.
+
 ## 0.22.0 — Rules proposed from text, accepted by you (layer 2)
 
 - Sentences in the guidelines that name the wording ("Use “Tap” instead of “Click”", "Capitalize “X”", "Don’t use “login”") are offered as proposed rules in Settings → Guidelines & AI → "Rules proposed from text". Nothing runs until you press **Accept rule**. If a sentence says what to avoid but not what to write instead, you type the replacement. **Ignore** hides a proposal; **Reconsider** and **Undo** bring it back.

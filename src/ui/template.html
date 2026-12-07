@@ -167,41 +167,58 @@
     </section>
 
     <!-- Help: keyboard shortcuts + about -->
-    <section id="view-help" class="view" hidden>
-      <div class="pad">
-        <h2 class="h2">Help</h2>
-        <h3 class="h3">Keyboard shortcuts</h3>
-      <table class="keys">
-        <tbody>
-          <tr><th colspan="2">In the item list</th></tr>
-          <tr><td><kbd>Tab</kbd> <kbd>Shift Tab</kbd></td><td>Next / previous item</td></tr>
-          <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Previous / next item</td></tr>
-          <tr><td><kbd>Enter</kbd></td><td>Edit proposed copy</td></tr>
-          <tr><td><kbd>A</kbd> <kbd>P</kbd> <kbd>N</kbd></td><td>Approved / Proposed / Not reviewed</td></tr>
-          <tr><td><kbd>/</kbd></td><td>Search</td></tr>
-          <tr><td><kbd>Ctrl/⌘ Z</kbd></td><td>Undo last change</td></tr>
-          <tr><th colspan="2">In the editor</th></tr>
-          <tr><td><kbd>Enter</kbd></td><td>Save and return to the item</td></tr>
-          <tr><td><kbd>Shift Enter</kbd></td><td>New line</td></tr>
-          <tr><td><kbd>Esc</kbd></td><td>Back to the item list from anywhere, keeping your draft</td></tr>
-          <tr><th colspan="2">Anywhere</th></tr>
-          <tr><td><kbd>Ctrl/⌘ Enter</kbd></td><td>Save and go to next item</td></tr>
-          <tr><td><kbd>Ctrl/⌘ Shift Enter</kbd></td><td>Save and go to previous item</td></tr>
-          <tr><td><kbd>Ctrl/⌘ Alt Enter</kbd></td><td>Approve and go to next item</td></tr>
-          <tr><td><kbd>Ctrl/⌘ F</kbd></td><td>Search</td></tr>
-          <tr><td><kbd>?</kbd></td><td>This page (in the list)</td></tr>
-        </tbody>
-      </table>
-        <div class="hint">Changes save automatically. Applying to the design is always a button press.</div>
-        <h3 class="h3" style="margin-top:20px">Canvas indicators</h3>
-        <div class="hint">Small dots beside reviewed text layers. Click a dot on the canvas to open its review. Zoom out and nearby dots merge into a numbered circle: click it to pick one of the reviews inside, or zoom in to separate them. The item you select in the list always shows as its own larger dot. Turn indicators on or off in Settings; the list filter also controls which dots show. They sit next to your design, never inside it.</div>
-        <div class="legend" id="marker-legend" aria-label="Indicator colors" style="margin-top:8px"></div>
-        <h3 class="h3" style="margin-top:20px">About</h3>
-        <dl class="about">
-          <dt>Plugin</dt><dd>Content Buddy</dd>
-          <dt>Version</dt><dd id="about-version"></dd>
-          <dt>Author</dt><dd>Zdenek Zenger</dd>
-        </dl>
+    <section id="view-help" class="view help-view" hidden>
+      <div class="help-wrap">
+        <aside class="help-side">
+          <h2 class="h2">Help</h2>
+          <div class="hint">Shortcuts and canvas indicators at a glance.</div>
+          <div class="set-card">
+            <h3 class="set-card-h">About</h3>
+            <dl class="about">
+              <dt>Plugin</dt><dd>Content Buddy</dd>
+              <dt>Version</dt><dd id="about-version"></dd>
+              <dt>Author</dt><dd>Zdenek Zenger</dd>
+            </dl>
+          </div>
+          <div class="set-card">
+            <h3 class="set-card-h">Canvas legend</h3>
+            <div class="legend" id="marker-legend" aria-label="Indicator colors"></div>
+            <div class="help-notes">
+              <div class="hint">Click a marker to open its review.</div>
+              <div class="hint">Numbered markers group nearby items; zoom in to separate them.</div>
+              <div class="hint">Filters control which markers appear. The item you select always shows as a larger marker. Markers sit next to your design, never inside it.</div>
+            </div>
+            <button type="button" class="link-btn" id="indicator-settings">Indicator settings</button>
+          </div>
+        </aside>
+        <div class="help-main">
+          <h2 class="h2">Keyboard shortcuts</h2>
+          <div class="hint">Active while the plugin has focus.</div>
+          <div class="keys-card">
+            <h3 class="keys-h">In the item list</h3>
+            <div class="keys-row"><span>Next / previous item</span><span class="keys-k"><kbd>Tab</kbd><i>/</i><kbd>Shift + Tab</kbd></span></div>
+            <div class="keys-row"><span>Previous / next item</span><span class="keys-k"><kbd>↑</kbd><i>/</i><kbd>↓</kbd></span></div>
+            <div class="keys-row"><span>Edit proposed copy</span><span class="keys-k"><kbd>Enter</kbd></span></div>
+            <div class="keys-row"><span>Set review status</span><span class="keys-k"><kbd>A</kbd><em>Approved</em><kbd>P</kbd><em>Proposed</em><kbd>N</kbd><em>Not reviewed</em></span></div>
+            <div class="keys-row"><span>Search</span><span class="keys-k"><kbd>/</kbd></span></div>
+            <div class="keys-row"><span>Undo last change</span><span class="keys-k"><kbd>Ctrl / Cmd</kbd><i>+</i><kbd>Z</kbd></span></div>
+            <div class="keys-row"><span>Open Help</span><span class="keys-k"><kbd>?</kbd></span></div>
+          </div>
+          <div class="keys-card">
+            <h3 class="keys-h">In the editor</h3>
+            <div class="keys-row"><span>Save and return to list</span><span class="keys-k"><kbd>Enter</kbd></span></div>
+            <div class="keys-row"><span>Insert a new line</span><span class="keys-k"><kbd>Shift + Enter</kbd></span></div>
+            <div class="keys-row"><span>Return to list; keep draft</span><span class="keys-k"><kbd>Esc</kbd></span></div>
+          </div>
+          <div class="keys-card">
+            <h3 class="keys-h">Across the review workspace</h3>
+            <div class="keys-row"><span>Save and go to next item</span><span class="keys-k"><kbd>Ctrl / Cmd</kbd><i>+</i><kbd>Enter</kbd></span></div>
+            <div class="keys-row"><span>Save and go to previous item</span><span class="keys-k"><kbd>Ctrl / Cmd</kbd><i>+</i><kbd>Shift</kbd><i>+</i><kbd>Enter</kbd></span></div>
+            <div class="keys-row"><span>Approve and go to next item</span><span class="keys-k"><kbd>Ctrl / Cmd</kbd><i>+</i><kbd>Alt</kbd><i>+</i><kbd>Enter</kbd></span></div>
+            <div class="keys-row"><span>Search</span><span class="keys-k"><kbd>Ctrl / Cmd</kbd><i>+</i><kbd>F</kbd></span></div>
+          </div>
+          <div class="help-banner" role="note">Proposals save automatically. Applying copy to Figma always requires an explicit action.</div>
+        </div>
       </div>
     </section>
 

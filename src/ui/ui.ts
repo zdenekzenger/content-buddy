@@ -1883,11 +1883,13 @@ document.addEventListener("click", (e) => { if (!$("filter-pop").hidden && !(e.t
 $("filter-pop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); filterPop(false); $("filter-btn").focus(); } });
 $<HTMLInputElement>("recent-only").addEventListener("change", (e) => setRecentOnly((e.target as HTMLInputElement).checked));
 $("filter-reset").addEventListener("click", () => { recentOnly = false; if (ai.aiOnly) ai.setAiOnly(false); if (filter !== "all") setFilter("all"); else { renderChips(); renderList(); } markSelected(); });
+/** A legend row: the name in bold, its meaning under it. */
+function legendText(name: string, meaning: string): HTMLElement { const t = el("span", "legend-t"); t.append(el("b", "", name), el("span", "hint", meaning)); return t; }
 $("marker-legend").replaceChildren(...MARKER_KINDS.map((k) => {
   const s = el("span");
   const dot = el("i");
   dot.style.background = MARKER_COLOR[k].hex;
-  s.append(dot, `${MARKER_LABEL[k]} — ${MARKER_MEANING[k]}`);
+  s.append(dot, legendText(MARKER_LABEL[k], MARKER_MEANING[k]));
   return s;
 }));
 {
@@ -1895,11 +1897,12 @@ $("marker-legend").replaceChildren(...MARKER_KINDS.map((k) => {
   const dot = el("i");
   dot.style.background = "linear-gradient(135deg, #8b5cf6, #f97316)";
   dot.style.borderRadius = "3px"; // the canvas marker is a rounded square, unlike the round status dots
-  s.append(dot, `${AI_MARKER_LABEL} — a draft from the content review service; not a status`);
+  s.append(dot, legendText(AI_MARKER_LABEL, "Draft guidance, not a review status."));
   $("marker-legend").append(s);
 }
 // One color source: the pills in the list use the same hues as the canvas dots and the legend.
 for (const k of MARKER_KINDS) document.documentElement.style.setProperty(`--mk-${k}`, MARKER_COLOR[k].hex);
+$("indicator-settings").addEventListener("click", () => { if (!applying) openSettings(); });
 $("health-check").addEventListener("click", () => { $("health-sub").textContent = "Checking…"; send({ type: "HEALTH_CHECK" }); });
 $("health-open").addEventListener("click", () => { flushSave(); show("health"); health.open(); });
 document.querySelectorAll<HTMLElement>(".topnav-tab").forEach((b) => b.addEventListener("click", () => {
