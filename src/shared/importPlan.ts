@@ -14,12 +14,6 @@ export function recordRev(r: { proposedCopy: string; status: string; notes: stri
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return "rev:" + h.toString(16);
 }
-/** Export columns in file order; the optional groups are the two export checkboxes. */
-export function exportColumns(opts: { refs: boolean; author: boolean } = { refs: true, author: true }): string[] {
-  const refs = new Set(["page", "screen", "location", "layer"]);
-  const author = new Set(["reviewer", "updated"]);
-  return EXPORT_COLUMNS.filter((c) => (opts.refs || !refs.has(c)) && (opts.author || !author.has(c)));
-}
 export const EDITABLE_COLUMNS = ["proposed", "status", "notes"] as const;
 /** Same safety ceiling as a scan (SCAN.maxItems): a file larger than anything the plugin can list is refused with a clear message. */
 export const IMPORT_MAX_ROWS = 50_000;
@@ -30,6 +24,8 @@ export const MAX_NOTES = 2000;
 /** What the planner needs to know about a scanned layer. */
 export interface PlanItem {
   nodeId: string;
+  /** The review record's stable id (the file's `change_id`), used to find the layer when its node id no longer matches. */
+  recordId?: string;
   text: string;
   record?: { originalCopy: string; proposedCopy: string; status: ReviewStatus; appliedCopy?: string | null;
     /** Text the design had when the record was last in sync; used to tell a stale export from an edit. */
@@ -108,6 +104,7 @@ export function planImport(table: string[][], items: PlanItem[], opts: { retarge
   if (table.length - 1 > IMPORT_MAX_ROWS) return empty(`The file has more than ${IMPORT_MAX_ROWS} rows. Split it and import in parts.`);
 
   const byId = new Map(items.map((d) => [d.nodeId, d]));
+  const byRecord = new Map(items.filter((d) => d.recordId).map((d) => [d.recordId!, d]));
   const seen = new Set<string>();
   const rows: PlanRow[] = [];
   const get = (r: string[], name: string) => { const i = col(name); return i < 0 ? undefined : unguardCell(r[i] ?? ""); };
@@ -118,7 +115,10 @@ export function planImport(table: string[][], items: PlanItem[], opts: { retarge
     const row: PlanRow = { line: n + 1, nodeId: "", kind: "unchanged", patch: {}, changes: [], warnings: [], errors: [] };
     const fileId = parseIdCell(r[idCol] ?? "");
     const chosen = opts.retarget?.get(n + 1);
-    const nodeId = chosen ?? fileId;
+    // The layer id only matches within one file; the change id survives a copy to another file or a recreated layer.
+    const byChange = !chosen && !(fileId && byId.has(fileId)) ? byRecord.get((get(r, "change_id") ?? "").trim()) : undefined;
+    if (byChange) row.warnings.push("Matched by change id: the layer id in the file no longer matches this layer.");
+    const nodeId = chosen ?? (byChange ? byChange.nodeId : fileId);
     if (chosen) row.retargeted = true;
     if (!nodeId) row.errors.push('Missing or invalid id (expected "node:…").');
     else {

@@ -1,5 +1,5 @@
 // Tunables live here, not as scattered literals.
-export const VERSION = "0.24.0";
+export const VERSION = "0.25.0";
 
 /** Namespace for shared plugin data (document ledger + node stamps). */
 export const NS = "contentbuddy";
@@ -9,6 +9,9 @@ export const LEDGER_PREFIX = "r:";
 export const STAMP_KEY = "rid";
 /** Document-level key (not a ledger record) holding the latest CSV import: { id, at, count }. */
 export const LAST_IMPORT_KEY = "m:lastimport";
+/** Engineering handoff (docs/ENGINEERING-HANDOFF.md): stored file link (when figma.fileKey is unavailable) and one key per export. */
+export const HANDOFF_FILEKEY_KEY = "m:filekey";
+export const HANDOFF_EXPORT_PREFIX = "x:";
 export const SCHEMA_VERSION = 2;
 
 export const SCAN = {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.0 — One master export for review and engineering (handoff phase 1)
+
+- **One CSV for designers and engineers.** The existing Export CSV now also carries what a coding agent needs, so there is no second export to pick by mistake. Review columns are unchanged; a new first column `change_id` is the stable id of each change (it survives copying to another file), `id` stays the Figma node id, and a read-only block adds `handoff_state`, the approved copy and its hash, the approval revision, approver and time, Figma file key and link, component and the text layer's id in it, whether the layer was deleted. Details: SPEC.md §26.
+- **Only plugin-marked approvals count.** Engineering acts only on rows marked `approved` whose approved copy matches its hash. Editing `proposed` or `status` in a spreadsheet changes nothing for engineering; re-importing such an edit withdraws the approval in the plugin.
+- **Approvals are recorded.** Approving stores who, when, and an approval revision that moves only when the approved wording changes (not for notes). Earlier approvals have no author or time; they are not invented.
+- **Approved since an earlier export.** Each export is remembered in the file (newest 8). Choose "Only new since …": unchanged earlier approvals are marked `delivered`, new or reworded ones `approved`, withdrawn ones `retracted`.
+- **Import finds a layer by change id** when its layer id no longer matches (file copied, layer recreated).
+- The card says what engineering gets and what was held back and why (no new copy, copy unchanged, design changed under the proposal). Every file is read back and checked before it downloads. Backups carry no handoff columns.
+- Paste a Figma file link when the plugin cannot read the file key itself; without one the links are empty and the rest still works.
+- **Filter dropdown fixes.** Its counts (and the progress line's approved / attention counts) follow the screen chosen in the screen dropdown instead of the whole file. The suggestion entries are no longer listed twice when only one source has results, and choosing a suggestion filter on a screen with none switches to all screens with a notice.
+- Not verified in Figma: `figma.fileKey`, the link form for text inside component instances, Figma MCP resolving the exported ids, the export card layout. Verified: build and tests (approval logic, master export, validator, incremental, spreadsheet-edit safety, round-trip and re-import, rematch by change id).
+
 ## 0.24.0 — Scan scope, canvas indicators and live sync (S1)
 
 - **Auto scope.** Auto scans your selection when it holds text to review, and falls back to the current page when nothing is selected or the selection has nothing to list (no text, or only instance text that is switched off). The scan screen now says what it is scanning ("Scanning the current page “X”…", "Scanning “Frame”…") and, after a fallback, a note explains it. **Selection** is unchanged and strict: it never widens to the page.

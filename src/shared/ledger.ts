@@ -114,6 +114,10 @@ export function parseRecord(json: string): ReviewRecord | null {
     ...(str(o.importBatchId) ? { importBatchId: o.importBatchId, importedAt: str(o.importedAt) ? o.importedAt : null, importRow: typeof o.importRow === "number" ? o.importRow : null } : {}),
     ...(parseComponentRef(o.component) ? { component: parseComponentRef(o.component)! } : {}),
     ...(str(o.lastSeenAt) ? { lastSeenAt: o.lastSeenAt } : {}),
+    ...(str(o.approvedBy) ? { approvedBy: o.approvedBy } : {}),
+    ...(str(o.approvedAt) ? { approvedAt: o.approvedAt } : {}),
+    ...(str(o.approvedCopy) ? { approvedCopy: o.approvedCopy } : {}),
+    ...(typeof o.approvedRev === "number" && Number.isInteger(o.approvedRev) && o.approvedRev > 0 ? { approvedRev: o.approvedRev } : {}),
     syncState: o.syncState as SyncState,
     notes: str(o.notes) ? o.notes : "",
     reviewer: str(o.reviewer) ? o.reviewer : "",
@@ -135,6 +139,27 @@ export function detectSync(r: ReviewRecord, current: string): SyncState {
   return "conflict";
 }
 
+type ApprovalFields = Pick<ReviewRecord, "approvedBy" | "approvedAt" | "approvedCopy" | "approvedRev">;
+
+/**
+ * Approval bookkeeping for the engineering handoff. `approvedRev` moves only when the approved text differs from the
+ * text last approved, so notes edits and approve / un-approve / approve of the same words are not new changes.
+ * A record approved before 0.25.0 counts as revision 1 of the copy it holds.
+ */
+export function nextApproval(r: ReviewRecord, status: ReviewStatus, proposedCopy: string, now: string, reviewer: string): ApprovalFields {
+  const wasApproved = r.status === "approved";
+  const lastCopy = r.approvedCopy ?? (wasApproved ? r.proposedCopy : undefined);
+  const lastRev = r.approvedRev ?? (wasApproved ? 1 : 0);
+  if (status !== "approved" || proposedCopy === "") {
+    // Withdrawn: who and when go, the last approved text and revision stay for comparison.
+    return lastCopy === undefined ? {} : { approvedCopy: lastCopy, approvedRev: lastRev };
+  }
+  if (wasApproved && proposedCopy === r.proposedCopy) {
+    return { ...(r.approvedBy !== undefined ? { approvedBy: r.approvedBy } : {}), ...(r.approvedAt !== undefined ? { approvedAt: r.approvedAt } : {}), approvedCopy: lastCopy ?? proposedCopy, approvedRev: lastRev };
+  }
+  return { approvedBy: reviewer || r.reviewer, approvedAt: now, approvedCopy: proposedCopy, approvedRev: lastCopy === proposedCopy ? lastRev : lastRev + 1 };
+}
+
 /**
  * Apply a reviewer's edit. Status follows the proposal unless the patch sets it explicitly:
  * typing a proposal makes it Proposed, clearing it makes it Not reviewed, and changing an approved proposal sends it
@@ -154,7 +179,7 @@ export function applyPatch(r: ReviewRecord, p: RecordPatch, now: string, reviewe
     if (!revHistory?.some((h) => h.rev === rev)) revHistory = [...(revHistory ?? []), { rev, proposedCopy: r.proposedCopy, status: r.status, notes: r.notes }].slice(-REV_HISTORY);
   }
   // A proposal written any way other than "Use suggestion" no longer comes from a suggestion.
-  const { proposalSource: _old, ...rest } = r;
+  const { proposalSource: _old, approvedBy: _ab, approvedAt: _aa, approvedCopy: _ac, approvedRev: _ar, ...rest } = r;
   const proposalSource = proposedCopy === "" ? undefined : proposedCopy !== r.proposedCopy
     ? (p.aiSource ? { kind: p.aiSource.kind ?? ("ai" as const), acceptedBy: reviewer || r.reviewer, at: now, guidelineVersion: p.aiSource.guidelineVersion } : undefined)
     : r.proposalSource;
@@ -162,6 +187,7 @@ export function applyPatch(r: ReviewRecord, p: RecordPatch, now: string, reviewe
     ...rest,
     ...(proposalSource ? { proposalSource } : {}),
     ...(revHistory ? { revHistory } : {}),
+    ...nextApproval(r, status, proposedCopy, now, reviewer),
     schema: SCHEMA_VERSION,
     proposedCopy,
     status,

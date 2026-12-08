@@ -456,16 +456,22 @@ const FILTER_DEFS: [Filter, string][] = [["all", "All items"], ["not_reviewed", 
 
 /** One filter for the list and the canvas indicators. Counts are shown in every option. */
 function renderChips() {
-  const c = counts(recentOnly ? items.filter(isRecent) : items); // with Recently imported on, the counts describe that import
+  const inScreen = (d: DiscoveredText) => screenFilter === "all" || groupKeyOf(d) === screenFilter;
+  const scoped = items.filter(inScreen); // counts describe the screen chosen in the dropdown, matching the list below
+  const c = counts(recentOnly ? scoped.filter(isRecent) : scoped); // with Recently imported on, the counts describe that import
   updateRecentUi();
   const sel = $<HTMLSelectElement>("filter-select");
   sel.replaceChildren(...FILTER_DEFS.map(([f, label]) => { const o = el("option", "", `${label} (${c[f]})`); o.value = f; return o; }));
   const aiOpt = (v: string, label: string, n: number) => { const o = el("option", "", `${label} (${n})`); o.value = v; return o; }; // independent of review status, listed with the filters
   if (ai.isBoth()) {
-    const all = ai.counts().suggestions, rl = items.filter((d) => ai.view(d) === "suggestion" && ai.isRuleEntry(d.nodeId)).length;
-    sel.append(aiOpt("ai", "All suggestions", all), aiOpt("rule", "Rule suggestions", rl), aiOpt("aionly", "AI suggestions", Math.max(0, all - rl)));
-  } else sel.append(aiOpt("ai", ai.useRules() ? "Guideline rule suggestions" : "AI suggestions", ai.counts().suggestions));
+    const all = scoped.filter((d) => ai.view(d) === "suggestion").length, rl = scoped.filter((d) => ai.view(d) === "suggestion" && ai.isRuleEntry(d.nodeId)).length;
+    const aiN = Math.max(0, all - rl);
+    // Split by source only when both sources have results: otherwise "All" and the one source would be the same list twice.
+    if (rl > 0 && aiN > 0) sel.append(aiOpt("ai", "All suggestions", all), aiOpt("rule", "Rule suggestions", rl), aiOpt("aionly", "AI suggestions", aiN));
+    else sel.append(aiOpt("ai", rl > 0 ? "Rule suggestions" : "AI suggestions", all));
+  } else sel.append(aiOpt("ai", ai.useRules() ? "Guideline rule suggestions" : "AI suggestions", scoped.filter((d) => ai.view(d) === "suggestion").length));
   sel.value = ai.aiFilter === "off" ? filter : ai.aiFilter === "any" ? "ai" : ai.aiFilter === "rule" ? "rule" : "aionly";
+  if (sel.selectedIndex < 0 || sel.value !== (ai.aiFilter === "off" ? filter : sel.value)) sel.value = ai.aiFilter === "off" ? filter : "ai"; // the source split is hidden when only one source has results
   const byScreen = buildGroups(items);
   if (screenFilter !== "all" && !byScreen.some((g) => g.key === screenFilter)) screenFilter = "all";
   const ss = $<HTMLSelectElement>("screen-select");
@@ -649,12 +655,12 @@ function showClusterPop(members: ClusterMember[]) {
 $("cluster-pop").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeClusterPop(); } });
 
 function updateProgress() {
-  const reviewed = items.filter(isReviewedState).length;
+  const reviewed = items.filter((d) => isReviewedState(d) && (screenFilter === "all" || groupKeyOf(d) === screenFilter)).length;
   const selD = visible.find((d) => d.nodeId === selectedId);
   const grp = selD ? groups.find((g) => g.key === groupKeyOf(selD)) : undefined;
   const gi = grp ? grp.items.findIndex((d) => d.nodeId === selectedId) : -1;
   const pos = grp && gi >= 0 ? `${grp.name} · Item ${gi + 1} of ${grp.items.length}` : `${visible.length} item${visible.length === 1 ? "" : "s"}`;
-  const attention = items.filter((d) => displayState(d) === "attention").length;
+  const attention = items.filter((d) => displayState(d) === "attention" && (screenFilter === "all" || groupKeyOf(d) === screenFilter)).length;
   const hidden = settings.skipApproved && filter === "all" ? items.filter((d) => isReviewedState(d) && matchesQuery(d, query) && (screenFilter === "all" || groupKeyOf(d) === screenFilter)).length : 0;
   const bc = bucketCounts(items);
   $("summary").replaceChildren(bucketBar(bc, items.length), bucketLegend(bc));
@@ -1705,6 +1711,9 @@ function onMessage(m: SandboxToUi) {
       selectItem(resume.nodeId, { focus: "list", zoom: false });
       break;
     }
+    case "HANDOFF_STATE":
+      io.handoffState(m.fileKey, m.source, m.exports, m.error);
+      break;
     case "LAST_IMPORT":
       lastImport = m.lastImport;
       if (!lastImport) recentOnly = false;
@@ -1898,6 +1907,12 @@ const io = initIo({
   select: (nodeId) => send({ type: "ZOOM_TO_NODE", nodeId, zoom: false, reveal: true }),
   locate: (nodeId) => send({ type: "ZOOM_TO_NODE", nodeId }),
   toast,
+  handoff: {
+    get: () => send({ type: "HANDOFF_GET" }),
+    setFile: (link) => send({ type: "HANDOFF_SET_FILE", link }),
+    record: (entry) => send({ type: "HANDOFF_RECORD", entry }),
+    reviewer: () => settings.reviewerName,
+  },
 });
 const health = initHealth({
   isReadOnly: () => readOnly,
@@ -1935,7 +1950,14 @@ $<HTMLSelectElement>("screen-select").addEventListener("change", (e) => {
 });
 $<HTMLSelectElement>("filter-select").addEventListener("change", (e) => {
   const v = (e.target as HTMLSelectElement).value;
-  if (v === "ai" || v === "rule" || v === "aionly") { if (filter !== "all") setFilter("all"); ai.setAiFilter(v === "ai" ? "any" : v === "rule" ? "rule" : "ai"); return; }
+  if (v === "ai" || v === "rule" || v === "aionly") {
+    if (filter !== "all") setFilter("all");
+    // Suggestions elsewhere in the file must not look like "nothing happens": leave a screen that has none.
+    if (screenFilter !== "all" && !items.some((d) => groupKeyOf(d) === screenFilter && ai.view(d) === "suggestion") && items.some((d) => ai.view(d) === "suggestion")) { screenFilter = "all"; toast("Showing all screens: this screen has no suggestions"); }
+    ai.setAiFilter(v === "ai" ? "any" : v === "rule" ? "rule" : "ai");
+    renderChips(); renderList();
+    return;
+  }
   ai.setAiOnly(false);
   setFilter(v as Filter);
 });

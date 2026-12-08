@@ -1,8 +1,10 @@
 # Engineering handoff: approved copy to code (corrected draft)
 
-Status: proposal, 2026-12-07. Corrects the original draft against the current code (v0.23.0) and the Figma MCP tool
+Status: Phase 1 built in 0.25.0 as ONE master export for review and engineering (decided: two files would be exported and used in the wrong place; see the box below and SPEC.md §26). Phases 0, 2, 3, 4 open. Written 2026-12-07 against the code at v0.24.0, which it corrects the original draft against and the Figma MCP tool
 definitions available to Claude Code. Nothing here is built yet. Items marked **UNVERIFIED** must be proven in a real
 Figma file before they are relied on (same rule as the R0 spike).
+
+> **Decision (0.25.0): one master file.** The plugin has a single Export CSV. `change_id` is the master key for Claude Code and for Figma, `id` is the Figma node id for the canvas, and a read-only handoff block is added after the review columns. The tables below were written for a separate engineering file: read the section 3 column names as the *handoff block* of the master, and these differences apply: (1) every layer is a row, and only rows with `handoff_state = approved` are for engineering (`delivered` = already received, `retracted` = withdrawn, empty = not for engineering); (2) the editable review columns `proposed` and `status` carry no authority, only `approved_copy` with a matching `copy_hash` does; (3) the review names are kept: `original`, `current` (was `design_copy_at_export`), `layer`, `page`, `screen`, `location`, `id`, `notes`; (4) `approval_status` is replaced by `handoff_state`; (5) backups carry no handoff block.
 
 ## 1. Principle (kept from the draft)
 
@@ -21,10 +23,10 @@ unavailable, and Claude must never treat text it sees in Figma as approved.
 
 | Draft says | Reality | Correction |
 |---|---|---|
-| New stable `change_id` like `CB-001` | `ReviewRecord.id` is already a stable short random id, deliberately not the node id (SPEC §3). Sequential ids collide across files and exports. | Reuse the record id: `change_id = cb_<record id>`. Add a per-change `revision` (already in the current export, see `EXPORT_COLUMNS`). |
-| Build a new export | `src/shared/importPlan.ts` already exports id, page, screen, layer, original, current, proposed, status, revision, with CSV escaping, BOM and Excel formula guarding. | Phase 1 is an *extension* (an "Engineering" export profile), not a new exporter. The round-trip export for designers stays unchanged. |
-| `approved_by`, `approved_at` | Not stored. The record has `reviewer` and `updatedAt` (any edit moves it). | Add `approvedBy` and `approvedAt`, set when status becomes approved, from `figma.currentUser` (manifest already has `currentuser`). Clear on any later change to the proposal. |
-| `approved_copy` | A proposal can change after approval. | Export `proposedCopy` only when status is approved, and include `copy_hash` (see 3). Verify what the plugin does to status when an approved proposal is edited. |
+| New stable `change_id` like `CB-001` | `ReviewRecord.id` is already a stable short random id, deliberately not the node id (SPEC §3). Sequential ids collide across files and exports. | Reuse the record id: `change_id = <record id>` (it already starts with `cb_`). Add a handoff `revision`. The existing `revision` column is NOT suitable: `recordRev` is an opaque FNV hash (`rev:1a2b…`) of proposed copy, status **and notes**, so a notes-only edit would look like a new approved change, and it is not ordered. Use a dedicated `approved_rev`: an integer that increments only when `approved_copy` changes while approved. |
+| Build a new export | `src/shared/importPlan.ts` already exports id, page, screen, location, layer, original, current, proposed, status, application, issue, notes, reviewer, updated, revision, with CSV escaping, BOM and Excel formula guarding. Import accepts up to 50,000 rows (SPEC §8 said 2000: fixed in 0.25.0). | Phase 1 is an *extension* (an "Engineering" export profile), not a new exporter. The round-trip export for designers stays unchanged. |
+| `approved_by`, `approved_at` | Not stored. The record has `reviewer` and `updatedAt` (any edit moves it, including notes and conflict resolution). `reviewer` comes from the Settings reviewer name (defaults to `figma.currentUser.name`), so it is editable text, not an identity. | Add `approvedBy` (the reviewer name at that moment) and `approvedAt`, set when status becomes approved. Cleared when approval is lost. Document that the name is as trustworthy as the setting. |
+| `approved_copy` | A proposal can change after approval. Verified in `applyPatch` (`src/shared/ledger.ts`): editing the proposal without an explicit status moves an approved record back to *proposed*, so approval cannot silently attach to different text. | Export `proposedCopy` only when status is approved, and include `copy_hash` (see 3). One gap: import with an explicit `approved` status and a changed proposal is a deliberate re-approval, so it sets `approvedAt` and bumps `approved_rev` (done in 0.25.0). |
 | `figma_file_key` always available | `figma.fileKey` is only available to private plugins (org-private release). **UNVERIFIED** for this plugin (id is `content-buddy-dev`). | Fallback: ask once for the file URL and store the key in root shared plugin data. Branch files use the branch key. |
 | Claude reads Content Buddy metadata through MCP | Not possible as written: `use_figma` states `setPluginData` is unsupported; the MCP tools expose no plugin-data reader. Content Buddy uses `setSharedPluginData`, which other plugins can read, but whether `use_figma` can call `getSharedPluginData` is **UNVERIFIED**. | The draft already says do not depend on it. Make that a hard rule: the CSV carries every field the skill needs. |
 | `get_metadata` shows the text and its component | It returns ids, layer types, names, positions and sizes only. Text content and component detail come from `get_design_context` (reference code plus screenshot, output can be large). | The skill uses `get_metadata` to confirm a node exists and to read its parent frame name, and `get_design_context` only when matching is ambiguous. |
@@ -44,12 +46,12 @@ One row per approved change. Header row always present. UTF-8 with BOM, CRLF, RF
 | `schema_version` | constant `1` | Repeated on every row so a single row is self-describing |
 | `export_id` | generated per export | `exp_<yyyymmdd>_<4 chars>`; repeated on every row |
 | `exported_at` | ISO 8601 UTC | |
-| `change_id` | `cb_` + record id | Primary key |
-| `revision` | record revision | A new revision means the approved copy or status changed |
+| `change_id` | record id (`cb_…`) | Primary key |
+| `approved_rev` | new integer on the record | Increments only when the approved copy changes. Notes edits do not move it. |
 | `approval_status` | always `approved` in the default profile | |
 | `approved_by`, `approved_at` | new fields (section 2) | Empty for records approved before this release; not invented |
 | `original_copy` | `originalCopy` | First text ever seen |
-| `design_copy_at_export` | current design text | Lets the skill detect that code differs from design |
+| `design_copy_at_export` | current design text (kept fresh by live sync) | Lets the skill detect that code differs from design |
 | `approved_copy` | `proposedCopy` | Verbatim |
 | `copy_hash` | SHA-256 of `approved_copy` (hex, first 16) | Detects Excel or sheet edits that trimmed or "fixed" quotes |
 | `figma_file_key` | file key or stored fallback | |
@@ -61,7 +63,8 @@ One row per approved change. Header row always present. UTF-8 with BOM, CRLF, RF
 | `component_key`, `component_node_id` | `component` ref | For Code Connect lookup. `component_key` is stable across files. |
 | `component_layer_id` | `component.layerId` | Which text inside the component. Same value on every instance, which is what makes bulk and "same text in same component" safe. |
 | `instance_count_in_export` | count of exported rows sharing component + layer | Warns that one component change may touch several screens |
-| `content_key` | optional | Localization key, if the designer recorded one (see 6). Strongest matching signal when present. |
+| `content_key` | layer-name convention `[key=…]` | Built in 0.25.0; a stored, editable field is still open (see 6). Strongest matching signal when present. |
+| `design_state` | present or deleted | From live sync (0.24.0) |
 | `notes` | record notes | Designer context for the developer |
 
 Dropped from the draft: `figma_node_id` as identity (it is a locator only). Added: `revision`, `copy_hash`,
@@ -80,12 +83,12 @@ Rules:
 
 ### Incremental export
 - Keep an export history in root shared plugin data (same chunked pattern as rules): `export_id`, time, and
-  `change_id -> revision` for every row. No backend.
+  `change_id -> approved_rev` for every row. No backend.
 - Options: **All approved**, **Approved since export X** (picker defaults to the latest, but is explicit, because
-  history is per file and several designers may export). A change is included when it is new or its revision differs.
-- Withdrawn approvals (approved, exported, then un-approved) cannot be expressed by a row. Add an optional second file
-  or section, `retracted`, listing `change_id` and last exported revision, so the skill can flag "already implemented,
-  now withdrawn".
+  history is per file and several designers may export). A change is included when it is new or its `approved_rev` differs.
+- Withdrawn approvals (approved, exported, then un-approved) are rows in the incremental file with `approval_status`
+  `retracted`, empty copy and the last exported `approved_rev`, so the skill can flag "already implemented, now
+  withdrawn". Only layers in the scanned scope can be detected.
 
 ## 4. The skill (`content-buddy-copy-sync`)
 
@@ -171,7 +174,7 @@ remains what Claude applies. Both the Inspect panel and codegen behaviour for sh
 | Phase | Deliverable | Depends on |
 |---|---|---|
 | 0 | MCP and `fileKey` spike (section 5), results recorded here | a test file |
-| 1 | Engineering export profile, `approvedBy/approvedAt`, `copy_hash`, export history and incremental choice, export summary (included, excluded by reason), `content_key` field, tests, SPEC §8 and CHANGELOG | none |
+| 1 (built in 0.25.0: `content_key` is the layer-name convention only, and retracted approvals are rows with `approval_status` retracted in the same file, not a second file) | Engineering export profile, `approvedBy/approvedAt`, `copy_hash`, export history and incremental choice, export summary (included, excluded by reason), `content_key` field, tests, SPEC §8 and CHANGELOG | none |
 | 2 | Skill template, validator, schema doc generated from the exporter constant, ledger | Phase 1 schema frozen |
 | 3 | MCP enrichment steps in the skill, tuned by Phase 0 findings | Phase 0 |
 | 4 | Dev Mode Inspect view | Phase 0, Phase 1 |
@@ -185,8 +188,8 @@ Phases 1 and 2 are built together, as the draft recommends; Phase 0 can run in p
 | Same copy on several screens | Never global; confirmed match needs two signals; `instance_count_in_export` warns |
 | Detached or duplicated instance | `change_id` is the record id; duplicated frames get new records (existing stamp-dedupe in `src/sandbox/health.ts`); component columns are a snapshot, so a later detach does not corrupt the export |
 | Renamed layers or screens | Names are hints only; node id and `change_id` are the locators |
-| Deleted Figma node | Row still exports its snapshot; skill reports `unresolved-in-figma` |
-| Approved copy changed after export | New `revision`; incremental export includes it; ledger flags revision change |
+| Deleted Figma node | Live sync (0.24.0) keeps deleted layers as "Deleted", so the export has a `design_state` column (`present`, `deleted`) and the skill learns it from the CSV, not through MCP. Row still exports its snapshot; skill reports `unresolved-in-figma`. |
+| Approved copy changed after export | New `approved_rev`; incremental export includes it; ledger flags revision change |
 | Code differs from Figma text | `conflict` unless code equals approved copy |
 | Localization resources | `content_key` first; edit the locale file, not the component, when a key exists |
 | Several changes in one component | Grouped in the report, applied one by one, conflicts if two target one string |

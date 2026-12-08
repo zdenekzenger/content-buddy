@@ -1,6 +1,7 @@
-import { CsvError, idCell, parseCsv, toCsv } from "../shared/csv.ts";
-import { exportColumns, planImport, recordRev, type ImportPlan, type PlanItem, type PlanRow } from "../shared/importPlan.ts";
-import { getApplicationState, getIssueState, getStatusLabel, type DisplayStatus } from "../shared/status.ts";
+import { CsvError, parseCsv, toCsv } from "../shared/csv.ts";
+import { planImport, type ImportPlan, type PlanItem, type PlanRow } from "../shared/importPlan.ts";
+import { getStatusLabel, type DisplayStatus } from "../shared/status.ts";
+import { buildExport, handoffFileName, HOLD_LABEL, newExportId, parseFileKey, validateHandoff, type HandoffHistoryEntry } from "../shared/handoff.ts";
 import type { DiscoveredText } from "../shared/types.ts";
 
 /** Import / Export view (SPEC.md §8). All state lives here; ui.ts only supplies context. */
@@ -22,6 +23,13 @@ export interface IoContext {
   /** Select the layer and zoom to it. */
   locate(nodeId: string): void;
   toast(msg: string): void;
+  /** Engineering handoff: ask the sandbox for the file link and export history, tell it a link or a finished export. */
+  handoff: {
+    get(): void;
+    setFile(link: string): void;
+    record(entry: HandoffHistoryEntry): void;
+    reviewer(): string;
+  };
 }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -32,7 +40,6 @@ const el = (tag: string, cls = "", text?: string): HTMLElement => {
   return e;
 };
 
-const STATUS_COL = (d: DiscoveredText) => d.record?.status ?? "not_reviewed";
 
 /** Rows per message to the sandbox: bounded messages, visible progress, and a safe place to cancel between batches. */
 const IMPORT_CHUNK = 500;
@@ -90,40 +97,74 @@ export function initIo(ctx: IoContext) {
       : all.length === 0 ? "Scan the same frame or page you exported from, then import." : "Nothing changes until you confirm.";
   }
 
-  /** `backup` = every loaded layer with every column, ignoring the screen's options (used before closing). Returns the row count. */
+  /**
+   * One master file for the review round trip and the engineering handoff (SPEC.md §26).
+   * `backup` = every loaded layer, every review column, no handoff columns and no history entry (used before closing).
+   * Returns the row count.
+   */
   function exportCsv(backup = false): number {
     const only = !backup && $<HTMLInputElement>("io-only-filtered").checked;
-    const cols = exportColumns(backup ? { refs: true, author: true } : { refs: $<HTMLInputElement>("io-inc-refs").checked, author: $<HTMLInputElement>("io-inc-author").checked });
     const list = only ? ctx.getVisible() : ctx.getItems();
-    const rows: string[][] = [[...cols]];
-    for (const d of list) {
-      const r = d.record;
-      const cell: Record<string, string> = {
-        id: idCell(d.nodeId), page: d.pageName, screen: d.screenName, location: d.location, layer: d.nodeName,
-        original: r?.originalCopy ?? d.text, current: d.text, proposed: r?.proposedCopy ?? "", status: STATUS_COL(d),
-        application: getApplicationState(r) === "applied" ? "applied" : "not_applied", issue: getIssueState(r, { sync: r?.syncState }),
-        notes: r?.notes ?? "", reviewer: r?.reviewer ?? "", updated: r?.updatedAt ?? "", revision: recordRev(r),
-      };
-      rows.push(cols.map((c) => cell[c] ?? ""));
+    const since = $<HTMLSelectElement>("io-eng-since").value;
+    const base = backup || since === "all" ? null : hExports.find((e) => e.id === since) ?? null;
+    if (!backup && since !== "all" && !base?.items) { ctx.toast("That earlier export cannot be used as a starting point."); return 0; }
+    const now = new Date();
+    const exportId = newExportId(now);
+    const res = buildExport({
+      items: list, fileKey: hFileKey, exportId, exportedAt: now.toISOString(), since: base,
+      options: backup ? { refs: true, author: true, handoff: false } : { refs: $<HTMLInputElement>("io-inc-refs").checked, author: $<HTMLInputElement>("io-inc-author").checked, handoff: true },
+    });
+    const csv = toCsv(res.rows);
+    if (!backup) {
+      const check = validateHandoff(csv);
+      if (!check.ok) { $("io-export-info").textContent = `The export did not pass its own check and was not downloaded: ${check.problems[0]}`; return 0; }
     }
-    const day = new Date().toISOString().slice(0, 10);
+    const day = now.toISOString().slice(0, 10);
     const safe = ctx.pageLabel().replace(/[^\w\-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "export";
-    const blob = new Blob([toCsv(rows)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `content-buddy-${safe}-${day}.csv`;
+    a.download = backup ? `content-buddy-${safe}-${day}.csv` : handoffFileName(exportId);
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    const written = rows.length - 1; // header excluded: the file must hold exactly the records that were selected
+    const written = res.rows.length - 1; // header excluded: the file must hold exactly the records that were selected
+    if (backup) return written;
+    if (res.approved + res.retracted > 0) ctx.handoff.record({ id: exportId, at: now.toISOString(), by: ctx.handoff.reviewer(), mode: base ? "since" : "all", count: res.approved + res.retracted, items: res.items });
+    const eng: string[] = [];
+    if (res.approved) eng.push(`${res.approved} approved to apply`);
+    if (res.delivered) eng.push(`${res.delivered} already delivered`);
+    if (res.retracted) eng.push(`${res.retracted} withdrawn`);
+    const held = Object.entries(res.held).map(([k, n]) => `${n} ${HOLD_LABEL[k as keyof typeof HOLD_LABEL]}`);
+    $("io-export-info").textContent = `${eng.length ? "For engineering: " + eng.join(", ") + "." : "No approved change for engineering in this file."}${held.length ? " Held back: " + held.join("; ") + "." : ""} (${exportId})`;
     ctx.toast(`Exported ${written.toLocaleString()} layer${written === 1 ? "" : "s"}${only ? " (current filter)" : ""}.`);
     return written;
+  }
+
+  // Engineering handoff (docs/ENGINEERING-HANDOFF.md)
+  let hFileKey = "", hSource: "figma" | "stored" | "none" = "none", hExports: HandoffHistoryEntry[] = [];
+
+  const ago = (iso: string) => fmtDate(iso) || iso;
+  function refreshHandoff(error?: string) {
+    const sel = $<HTMLSelectElement>("io-eng-since");
+    const prev = sel.value;
+    sel.replaceChildren();
+    const add = (v: string, t: string, disabled = false) => { const o = document.createElement("option"); o.value = v; o.textContent = t; o.disabled = disabled; sel.append(o); };
+    add("all", "All approved changes");
+    for (const e of hExports) add(e.id, `Approved since ${ago(e.at)} (${e.id})${e.items ? "" : " — not available, too large"}`, !e.items);
+    if ([...sel.options].some((o) => o.value === prev && !o.disabled)) sel.value = prev;
+    $("io-eng-file").hidden = hSource === "figma";
+    const link = $<HTMLInputElement>("io-eng-link");
+    if (document.activeElement !== link) link.value = hSource === "stored" ? hFileKey : "";
+    if (error) $("io-export-info").textContent = error;
+    else if (ctx.getItems().length > 0) $("io-export-info").textContent = hSource === "none" ? "Without a file link the export cannot point to Figma, but every change is still identified by its change id and layer id." : "";
   }
 
   function toPlanItems(): PlanItem[] {
     return ctx.getItems().map((d) => ({
       nodeId: d.nodeId,
+      ...(d.record ? { recordId: d.record.id } : {}),
       text: d.text,
       record: d.record && { originalCopy: d.record.originalCopy, proposedCopy: d.record.proposedCopy, status: d.record.status, appliedCopy: d.record.appliedCopy, baselineCopy: d.record.baselineCopy, notes: d.record.notes, ...(d.record.revHistory ? { revHistory: d.record.revHistory } : {}), reviewer: d.record.reviewer, updatedAt: d.record.updatedAt },
     }));
@@ -449,6 +490,12 @@ export function initIo(ctx: IoContext) {
   }
 
   $("io-export").addEventListener("click", () => { exportCsv(); });
+  const saveLink = () => {
+    const v = $<HTMLInputElement>("io-eng-link").value.trim();
+    if (v === "" || parseFileKey(v)) { if (v === "" ? hSource === "stored" : parseFileKey(v) !== hFileKey) ctx.handoff.setFile(v); else refreshHandoff(); }
+    else refreshHandoff("That does not look like a Figma file link. Copy it from the browser address bar or Share, Copy link.");
+  };
+  $("io-eng-link").addEventListener("change", saveLink);
   $("io-only-filtered").addEventListener("change", refreshExport);
   $("io-choose").addEventListener("click", () => $<HTMLInputElement>("io-file").click());
   $("io-preview-btn").addEventListener("click", showPreview);
@@ -469,7 +516,11 @@ export function initIo(ctx: IoContext) {
   return {
     /** Download everything as a backup; returns how many layers were written. */
     backup: () => exportCsv(true),
-    open() { importing = false; clearPlan(); $("io-result").textContent = ""; refreshExport(); },
+    open() { importing = false; clearPlan(); $("io-result").textContent = ""; refreshExport(); ctx.handoff.get(); refreshHandoff(); },
+    handoffState(fileKey: string, source: "figma" | "stored" | "none", exports: HandoffHistoryEntry[], error?: string) {
+      hFileKey = fileKey; hSource = source; hExports = exports;
+      refreshHandoff(error);
+    },
     failed(message: string) {
       if (importing) { queue.unshift(...inFlight); finish(` The import stopped: ${message}`); return; } // the failed batch counts as not imported
       $("io-result").textContent = message;

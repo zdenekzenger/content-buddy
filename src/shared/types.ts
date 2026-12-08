@@ -48,6 +48,13 @@ export interface ReviewRecord {
   importRow?: number | null;
   /** The component instance the text sits in and its main component, captured when the record is written (SPEC.md §24). */
   component?: ComponentRef;
+  /** Who approved the current approved copy and when (engineering handoff). Empty for records approved before 0.25.0: never invented. */
+  approvedBy?: string;
+  approvedAt?: string;
+  /** The copy that was approved, kept after approval is withdrawn so a re-approval of the same text does not look like a new change. */
+  approvedCopy?: string;
+  /** Counts the approved copy changes of this record. Moves only when the approved text changes, never for notes. */
+  approvedRev?: number;
   /** Last time the plugin saw the layer where `locationPath` says (refreshed on every record write). */
   lastSeenAt?: string;
   syncState: SyncState;

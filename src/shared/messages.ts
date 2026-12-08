@@ -1,6 +1,7 @@
 import type { MarkerFilter, PtKind } from "./markers.ts";
 import type { HealthReport } from "./health.ts";
 import type { HistoryEntry } from "./history.ts";
+import type { HandoffHistoryEntry } from "./handoff.ts";
 import type { AiEntry, AiDecision } from "./aiState.ts";
 import type { RuleSetState, ReplaceImpact, Proposal } from "./ruleSet.ts";
 import type { RuleSetSummary, StoredRules } from "../guidelines/stored.ts";
@@ -33,6 +34,9 @@ export type UiToSandbox =
   | { type: "FORGET_RECORD"; recordId: string }
   | { type: "SELECT_NODES"; nodeIds: string[] }
   | { type: "LOAD_NODES"; nodeIds: string[] }
+  | { type: "HANDOFF_GET" }
+  | { type: "HANDOFF_SET_FILE"; /** a Figma file link or key; "" forgets it */ link: string }
+  | { type: "HANDOFF_RECORD"; entry: HandoffHistoryEntry }
   | { type: "HISTORY_GET" }
   | { type: "HISTORY_OPEN"; pageName: string; includeInstanceText: boolean }
   | { type: "ZOOM_TO_NODES"; nodeIds: string[] }
@@ -94,6 +98,7 @@ export type SandboxToUi =
   | { type: "MARKERS_STATE"; enabled: boolean; filter: MarkerFilter; shown: number; attention: number; /** AI suggestion markers drawn */ ai?: number; /** reviewed layers hidden by the marker filter */ filteredOut?: number; /** reviewed layers that are hidden or have no position */ unplaced?: number; /** reviewed layers left without a marker because the canvas marker limit was reached */ capped?: number; error?: string }
   | { type: "MARKER_SELECTED"; nodeId: string }
   | { type: "CLUSTER_SELECTED"; members: { recordId: string; nodeId: string; label: string; sub: string; marker: PtKind | null }[] }
+  | { type: "HANDOFF_STATE"; /** key from figma.fileKey (private plugins only) or the stored link; "" when unknown */ fileKey: string; source: "figma" | "stored" | "none"; exports: HandoffHistoryEntry[]; /** set when a link could not be read */ error?: string }
   | { type: "HISTORY"; entries: HistoryEntry[]; currentPage: string }
   | { type: "NODE_NOT_FOUND"; nodeId: string }
   | { type: "ERROR"; message: string; context?: string };

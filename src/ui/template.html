@@ -119,9 +119,15 @@
             <div class="io-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg></div>
             <div class="io-card-body">
               <h3 class="h3">Export content</h3>
-              <div class="hint">Create an Excel-compatible CSV of your review.</div>
+              <div class="hint">One CSV for review and for engineering: designers edit the proposed, status and notes columns; Claude Code applies only the rows marked approved.</div>
               <label class="check"><input type="checkbox" id="io-inc-author" checked><span>Include proposal author and date</span></label>
               <label class="check"><input type="checkbox" id="io-inc-refs" checked><span>Include screen and layer references</span></label>
+              <label class="hint" for="io-eng-since">Approved changes for engineering</label>
+              <select id="io-eng-since" class="field" aria-label="Which approved changes engineering should apply"></select>
+              <div id="io-eng-file" hidden>
+                <label class="hint" for="io-eng-link">Figma file link (adds a link to each layer)</label>
+                <input type="text" id="io-eng-link" class="field" placeholder="https://www.figma.com/design/…" autocomplete="off" spellcheck="false">
+              </div>
               <label class="check"><input type="checkbox" id="io-only-filtered"><span id="io-filter-label">Only the current filter</span></label>
               <button type="button" class="btn btn-primary" id="io-export">Export CSV</button>
               <div class="hint" id="io-export-info"></div>

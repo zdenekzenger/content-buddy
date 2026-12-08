@@ -41,6 +41,10 @@ Conflict example: baseline "Submit request", proposed "Send request", design now
 |---|---|---|---|
 | `SCAN` | UI → sandbox | scope, includeInstanceText | Scan selection/page, link ledger records |
 | `ZOOM_TO_NODE` | UI → sandbox | nodeId | Select node, switch page if needed, scroll into view |
+| `HANDOFF_GET` | UI → sandbox | — | Reply `HANDOFF_STATE` |
+| `HANDOFF_SET_FILE` | UI → sandbox | link | Store the file key parsed from a Figma link ("" forgets it), reply `HANDOFF_STATE` (with `error` for a bad link) |
+| `HANDOFF_RECORD` | UI → sandbox | entry | Store an export in the history (newest 8 kept), reply `HANDOFF_STATE` |
+| `HANDOFF_STATE` | sandbox → UI | fileKey, source, exports, error? | Fill the baseline list and file link in the export card |
 | `CLOSE` | UI → sandbox | — | Close plugin |
 | `CONTEXT` | sandbox → UI | editorType, readOnly, version, selectionCount | Initial state |
 | `SELECTION_CHANGED` | sandbox → UI | selectionCount | Enable/disable Scan |
@@ -182,7 +186,7 @@ Same as Design System Buddy: header holds minimize + S/M/L presets (S 860×640, 
 `#col-divider` (role=separator) is a 6px grid track: `grid-template-columns: var(--col-left) 6px 1fr`. Split is a percentage (default 35), clamped to min 220px left / 360px right, persisted in `UiState.colSplit`. Filter chips vs. popover is decided by a ResizeObserver on `#col-left` (compact < 300px), independent of window width. Stacked layout (<560px window) hides the divider.
 
 ## 8. CSV import / export
-Columns: `id, page, location, layer, original, current, proposed, status, notes, reviewer, updated`. `id` = `node:<figma node id>` (matches only within the same file; rematching is Phase 5). Editable on import: `proposed` (present column is authoritative, empty clears), `status` (empty = no change; `applied` rejected), `notes`. Statuses accept ids or labels. Limits: 2000 rows, 5000 chars proposed, 2000 notes, 10 MB file.
+Columns: `id, page, location, layer, original, current, proposed, status, notes, reviewer, updated`. `id` = `node:<figma node id>` (matches only within the same file; rematching is Phase 5). Editable on import: `proposed` (present column is authoritative, empty clears), `status` (empty = no change; `applied` rejected), `notes`. Statuses accept ids or labels. Limits: 50,000 rows, 5000 chars proposed, 2000 notes, 25 MB file. The master export for review and engineering: see §26.
 
 | Message | Direction | Payload | Action |
 |---|---|---|---|
@@ -392,3 +396,23 @@ C3: `guidanceSource: "both"` is only in effect when a rule set is stored (`ai.is
 - a deleted text layer, or a deleted container, is checked against the listed ids and posted as `removed`; the UI keeps the item, tagged "Deleted", so its review is not lost silently (File health can relink it);
 - instance text follows the "Include instance text" setting; our own markers are ignored; events during a scan are dropped (the scan reads the result).
 Limits: at most 200 layers read and 3,000 listed layers checked per flush; beyond that `overflow` asks the user to scan again. Renaming or moving a parent frame does not refresh the location of its text (next scan does). Changing page drops the sync scope until the next scan. Sync only reads and posts, so it cannot loop with Apply or the markers.
+
+
+## 26. One master export for review and engineering (0.25.0)
+
+Full proposal and reasoning: `docs/ENGINEERING-HANDOFF.md`. Phase 1 only (the file); the Claude Code skill is Phase 2.
+
+**One file, one button.** Import & Export has a single Export CSV. The same file is the designers' round-trip file and the engineers' handoff, so nobody has to choose the right export. `src/shared/handoff.ts` (pure) builds it.
+- **Rows:** every layer in the export scope (the last scan, or the current filter). Never-reviewed layers have an empty `change_id`.
+- **Review columns** keep their names and meaning: `id` is the Figma node id (`node:` prefix, matches within one file), `page, screen, location, layer, original, current, proposed, status, application, issue, notes, reviewer, updated, revision`. Editable on import: `proposed, status, notes`.
+- **`change_id`** (first column) is the record id (`cb_…`), the master key across files and exports. Import finds the layer by `id` first and, when that is not in the scan, by `change_id` (warning "Matched by change id"), so a file survives a copy to another file or a recreated layer.
+- **Handoff columns** (`HANDOFF_EXTRA_COLUMNS`, schema 1) are a read-only snapshot the plugin writes and import ignores: `schema_version, export_id, exported_at, handoff_state, approved_rev, approved_by, approved_at, approved_copy, copy_hash, figma_file_key, figma_url, component_name, component_set, component_key, component_node_id, component_layer_id, instance_count_in_export, content_key, design_state`.
+- **Authority rule.** Engineering acts only on rows with `handoff_state = approved` whose `approved_copy` matches `copy_hash`. `proposed` and `status` are editable and carry no authority: a spreadsheet edit to them cannot change what is applied (tested). Re-importing an edited `proposed` withdraws approval in the plugin, and the next export marks the row `retracted`.
+- **`handoff_state`:** `approved` (new or reworded since the chosen baseline, apply), `delivered` (approved, unchanged since the baseline, skip), `retracted` (approval withdrawn since the baseline), empty (not for engineering). An approved layer is held back (empty state, counted and named in the card) when it has no new copy, its copy equals the original, or the design changed under the proposal.
+- **Approval fields** on the record (`approvedBy`, `approvedAt`, `approvedCopy`, `approvedRev`, set by `nextApproval` inside `applyPatch`). `approvedRev` moves only when the approved text differs from the text last approved; notes edits and approve, withdraw, approve of the same words do not move it. Withdrawing clears who and when, keeps the last text and revision. Records approved before 0.25.0 count as revision 1 with no author or time (never invented). `approved_by` is the Settings reviewer name.
+- **Baseline ("Approved changes for engineering"):** All approved, or Only new since a previous export. History entries (`x:<export id>` on the document root, newest 8) are cumulative: everything engineering has received as of that export. An entry too large for one stored value (about 80,000 characters) keeps its summary but cannot be a baseline. A filtered export records only the approvals it contains.
+- **Options:** the author checkbox also drops `approved_by, approved_at`; the references checkbox drops page, screen, location and layer. `change_id`, `id`, the Figma link and the handoff columns always stay. A **backup** (before closing, after import) has the review columns and `change_id` only: no handoff columns, no history entry, so a backup is never mistaken for a handoff.
+- **Cells** use the existing Excel guard; consumers reverse it (`unguardCell`, `parseIdCell`). `validateHandoff` reads the file as a consumer must and checks required columns, schema version, states, duplicate change ids on handoff rows, approved copy against `copy_hash`, and one export id. Every export is validated before download; a failure downloads nothing.
+- **File link:** `figma.fileKey` when the plugin has it (private plugins), else a pasted Figma link is parsed and stored (`m:filekey`). Without either, `figma_file_key` and `figma_url` are empty and everything else is still present. Branch links use the branch key.
+- **content_key** comes from the layer-name convention `[key=login.cta]`; a stored, editable field is not built.
+- Not verified in Figma: `figma.fileKey` availability, the exact URL form for instance sublayer ids, whether Figma MCP resolves the exported ids, the card layout.

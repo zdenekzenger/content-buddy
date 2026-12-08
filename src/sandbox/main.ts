@@ -5,6 +5,7 @@ import { clearRules, decideProposal, saveRules, sendRules, setSuppressed } from 
 import { runApply } from "./apply.ts";
 import { forgetRecord, keepStamp, relink, runHealthCheck, selectNodes } from "./health.ts";
 import { openHistoryPage, sendHistory } from "./history.ts";
+import { recordHandoffExport, sendHandoff, setHandoffFile } from "./handoff.ts";
 import { importRecords, resolveNodeConflict, saveRecordPatch } from "./records.ts";
 import { cancelScan, runScan } from "./scan.ts";
 import { initSelection, markPluginSelection, onSelectionChanged, selectedTextIds, selectionSummary } from "./selection.ts";
@@ -102,6 +103,15 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
         break;
       case "LOAD_NODES":
         await loadNodes(msg.nodeIds);
+        break;
+      case "HANDOFF_GET":
+        sendHandoff();
+        break;
+      case "HANDOFF_SET_FILE":
+        setHandoffFile(msg.link);
+        break;
+      case "HANDOFF_RECORD":
+        recordHandoffExport(msg.entry);
         break;
       case "HISTORY_GET":
         sendHistory();
@@ -235,7 +245,7 @@ figma.ui.onmessage = async (msg: UiToSandbox) => {
     console.error("[ContentBuddy]", e);
     // Writes can fail for view-only users; say so plainly instead of a raw API error.
     const raw = e instanceof Error ? e.message : String(e);
-    const writes = msg.type === "SAVE_RECORD" || msg.type === "RESOLVE_CONFLICT" || msg.type === "APPLY" || msg.type === "APPLY_BATCH" || msg.type === "REVERT" || msg.type === "IMPORT_RECORDS" || msg.type === "RELINK" || msg.type === "KEEP_STAMP" || msg.type === "FORGET_RECORD" || msg.type === "AI_SAVE" || msg.type === "AI_SET" || msg.type === "AI_CLEAR" || msg.type === "RULES_SAVE" || msg.type === "RULES_PROPOSAL" || msg.type === "RULES_SUPPRESS" || msg.type === "RULES_CLEAR";
+    const writes = msg.type === "SAVE_RECORD" || msg.type === "RESOLVE_CONFLICT" || msg.type === "APPLY" || msg.type === "APPLY_BATCH" || msg.type === "REVERT" || msg.type === "IMPORT_RECORDS" || msg.type === "HANDOFF_SET_FILE" || msg.type === "HANDOFF_RECORD" || msg.type === "RELINK" || msg.type === "KEEP_STAMP" || msg.type === "FORGET_RECORD" || msg.type === "AI_SAVE" || msg.type === "AI_SET" || msg.type === "AI_CLEAR" || msg.type === "RULES_SAVE" || msg.type === "RULES_PROPOSAL" || msg.type === "RULES_SUPPRESS" || msg.type === "RULES_CLEAR";
     const message = writes ? `Could not complete that change. You may not have edit access to this file. (${raw})` : raw;
     post({ type: "ERROR", context: msg.type, message });
   }
